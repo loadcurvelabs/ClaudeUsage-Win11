@@ -1,6 +1,6 @@
 export type PlanId = 'pro' | 'max_5x' | 'max_20x';
 
-export type ClaudeModel = 'opus' | 'sonnet' | 'haiku';
+export type ClaudeModel = 'fable' | 'opus' | 'sonnet' | 'haiku';
 
 export type ClaudeSurface = 'web' | 'desktop' | 'code';
 
@@ -11,6 +11,24 @@ export type StatusLevel = 'nominal' | 'warning' | 'critical';
 export type ScenarioId = 'balanced' | 'light_morning' | 'code_sprint' | 'near_limit';
 
 export type ThemeId = 'obsidian' | 'terminal' | 'arctic' | 'daylight';
+
+export type DataSource = 'claude-account' | 'local-logs' | 'manual' | 'sample';
+
+export interface LiveAccountUsage {
+  method: 'claude-session' | 'claude-code-oauth';
+  accountLabel: string;
+  fiveHourPercent: number | null;
+  fiveHourResetAt: number | null;
+  weeklyPercent: number | null;
+  weeklyResetAt: number | null;
+  fetchedAt: number;
+}
+
+export interface UsageCalibration {
+  weeklyPercent: number | null;
+  fiveHourPercent: number | null;
+  calibratedAt: number;
+}
 
 export interface ThemeConfig {
   id: ThemeId;

@@ -60,8 +60,8 @@ export const PLANS: Record<PlanId, PlanConfig> = {
     priceLabel: '$20/mo',
     capacitySummary: '1x baseline · 5h + Weekly',
     hasFiveHourGate: true,
-    fiveHourBudgetUnits: 450_000,
-    weeklyBudgetUnits: 2_600_000,
+    fiveHourBudgetUnits: 1_200_000,
+    weeklyBudgetUnits: 9_000_000,
   },
   max_5x: {
     id: 'max_5x',
@@ -70,8 +70,8 @@ export const PLANS: Record<PlanId, PlanConfig> = {
     priceLabel: '$100/mo',
     capacitySummary: '5x Pro · 5h + Weekly',
     hasFiveHourGate: true,
-    fiveHourBudgetUnits: 2_250_000,
-    weeklyBudgetUnits: 13_000_000,
+    fiveHourBudgetUnits: 6_000_000,
+    weeklyBudgetUnits: 45_000_000,
   },
   max_20x: {
     id: 'max_20x',
@@ -81,19 +81,22 @@ export const PLANS: Record<PlanId, PlanConfig> = {
     capacitySummary: 'Weekly allowance only',
     hasFiveHourGate: false,
     fiveHourBudgetUnits: null,
-    weeklyBudgetUnits: 52_000_000,
+    weeklyBudgetUnits: 180_000_000,
   },
 };
 
 export const PLAN_ORDER: PlanId[] = ['pro', 'max_5x', 'max_20x'];
 
+export const MODEL_ORDER: ClaudeModel[] = ['fable', 'opus', 'sonnet', 'haiku'];
+
 export const MODEL_META: Record<
   ClaudeModel,
   { label: string; shortLabel: string; multiplier: number }
 > = {
-  opus: { label: 'Claude Opus 4', shortLabel: 'Opus 4', multiplier: 2.5 },
-  sonnet: { label: 'Claude Sonnet 4', shortLabel: 'Sonnet 4', multiplier: 1.0 },
-  haiku: { label: 'Claude Haiku 4', shortLabel: 'Haiku 4', multiplier: 0.25 },
+  fable: { label: 'Claude Fable 5.2', shortLabel: 'Fable 5.2', multiplier: 4.0 },
+  opus: { label: 'Claude Opus 5.5', shortLabel: 'Opus 5.5', multiplier: 2.0 },
+  sonnet: { label: 'Claude Sonnet 5.5', shortLabel: 'Sonnet 5.5', multiplier: 1.0 },
+  haiku: { label: 'Claude Haiku 5.5', shortLabel: 'Haiku 5.5', multiplier: 0.15 },
 };
 
 export const SURFACE_META: Record<ClaudeSurface, { label: string; shortLabel: string }> = {
@@ -109,7 +112,7 @@ export function computeSessionUnits(session: {
   cacheReadTokens: number;
   cacheWriteTokens: number;
 }): { effectiveUnits: number; savedUnits: number } {
-  const mult = MODEL_META[session.model].multiplier;
+  const mult = MODEL_META[session.model]?.multiplier ?? 1.0;
   const effectiveUnits =
     (session.inputTokens * 1.0 +
       session.outputTokens * 5.0 +
@@ -146,6 +149,15 @@ export function getPresetTokenProfile(
       outputTokens: Math.round(6_400 * scale),
       cacheReadTokens: Math.round(215_000 * scale),
       cacheWriteTokens: Math.round(28_000 * scale),
+    };
+  }
+
+  if (model === 'fable') {
+    return {
+      inputTokens: Math.round(18_500 * scale),
+      outputTokens: Math.round(11_200 * scale),
+      cacheReadTokens: Math.round(110_000 * scale),
+      cacheWriteTokens: Math.round(24_000 * scale),
     };
   }
 
@@ -227,29 +239,47 @@ export function formatCountdown(msRemaining: number): string {
   return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
-export function formatResetSchedule(timestamp: number): string {
-  const date = new Date(timestamp);
-  return date.toLocaleString(undefined, {
-    weekday: 'short',
-    hour: '2-digit',
+/**
+ * Formats a timestamp strictly in the user's local OS clock format & timezone.
+ */
+export function formatLocalClock(timestamp: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
     minute: '2-digit',
-    hour12: false,
-  });
+  }).format(new Date(timestamp));
+}
+
+export function formatResetSchedule(timestamp: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(new Date(timestamp));
 }
 
 export function formatSessionTime(timestamp: number): string {
   const now = Date.now();
   const diffMin = Math.floor((now - timestamp) / 60_000);
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
+  const localClock = formatLocalClock(timestamp);
+
+  if (diffMin < 1) return `Just now · ${localClock}`;
+  if (diffMin < 60) return `${diffMin}m ago · ${localClock}`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
+  if (diffHr < 24) return `${diffHr}h ago · ${localClock}`;
+  const day = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(timestamp));
+  return `${day} · ${localClock}`;
+}
+
+export function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export function buildScenarioSessions(scenario: ScenarioId, planId: PlanId): UsageSession[] {
@@ -292,8 +322,8 @@ export function buildScenarioSessions(scenario: ScenarioId, planId: PlanId): Usa
 
   if (scenario === 'code_sprint') {
     return [
-      s('cs-1', 0.35 * H, 'sonnet', 'code', 24_000, 14_200, 680_000, 52_000, 'Claude Code multi-file migration'),
-      s('cs-2', 1.4 * H, 'opus', 'code', 19_000, 11_800, 440_000, 38_000, 'Concurrency bug root-cause audit'),
+      s('cs-1', 0.35 * H, 'opus', 'code', 22_000, 13_200, 680_000, 52_000, 'Claude Code multi-file migration'),
+      s('cs-2', 1.4 * H, 'fable', 'code', 14_000, 9_200, 390_000, 34_000, 'Deep concurrency root-cause audit'),
       s('cs-3', 2.8 * H, 'sonnet', 'code', 18_500, 10_400, 510_000, 31_000, 'API integration test suite'),
       s('cs-4', 0.8 * D, 'opus', 'desktop', 22_000, 12_000, 290_000, 34_000, 'Distributed cache RFC draft'),
       s('cs-5', 1.6 * D, 'sonnet', 'code', 28_000, 15_500, 790_000, 64_000, 'Database schema & indexing pass'),
@@ -305,23 +335,23 @@ export function buildScenarioSessions(scenario: ScenarioId, planId: PlanId): Usa
 
   if (scenario === 'near_limit') {
     return [
-      s('nl-1', 0.25 * H, 'opus', 'code', 32_000, 19_500, 540_000, 58_000, 'Full compiler pipeline rewrite'),
+      s('nl-1', 0.25 * H, 'fable', 'code', 26_000, 16_500, 540_000, 54_000, 'Full compiler pipeline rewrite'),
       s('nl-2', 1.2 * H, 'opus', 'desktop', 26_000, 16_800, 320_000, 42_000, 'Deep security threat modeling'),
       s('nl-3', 2.6 * H, 'sonnet', 'code', 29_000, 18_000, 620_000, 48_000, 'End-to-end fixture generation'),
       s('nl-4', 0.9 * D, 'opus', 'code', 36_000, 22_000, 740_000, 64_000, 'Monorepo build graph optimization'),
-      s('nl-5', 1.8 * D, 'opus', 'web', 34_000, 21_000, 480_000, 52_000, 'Quarterly technical roadmap'),
+      s('nl-5', 1.8 * D, 'fable', 'web', 24_000, 16_000, 420_000, 48_000, 'Quarterly technical roadmap'),
       s('nl-6', 3.1 * D, 'sonnet', 'code', 42_000, 26_000, 910_000, 75_000, 'Telemetry ingestion service'),
       s('nl-7', 4.5 * D, 'opus', 'code', 31_000, 18_500, 520_000, 49_000, 'Query planner benchmarking'),
       s('nl-8', 5.8 * D, 'sonnet', 'desktop', 28_000, 15_000, 360_000, 35_000, 'Incident postmortem synthesis'),
     ];
   }
 
-  // Default balanced realistic developer workload
+  // Default balanced realistic developer workload featuring latest 5.5 & 5.2 models
   return [
-    s('bal-1', 0.45 * H, 'sonnet', 'code', 19_500, 10_800, 420_000, 34_000, 'Claude Code widget layout & hooks'),
-    s('bal-2', 1.9 * H, 'opus', 'desktop', 14_200, 8_400, 165_000, 21_000, 'Prompt cache weighting design'),
+    s('bal-1', 0.45 * H, 'opus', 'code', 17_500, 9_800, 420_000, 34_000, 'Claude Code widget layout & hooks'),
+    s('bal-2', 1.9 * H, 'sonnet', 'desktop', 16_200, 8_400, 210_000, 21_000, 'Prompt cache weighting design'),
     s('bal-3', 3.4 * H, 'haiku', 'web', 10_800, 4_200, 64_000, 8_200, 'TypeScript utility helpers'),
-    s('bal-4', 0.9 * D, 'sonnet', 'code', 22_000, 12_400, 530_000, 42_000, 'API client streaming retry logic'),
+    s('bal-4', 0.9 * D, 'fable', 'code', 12_000, 7_600, 340_000, 32_000, 'Concurrency & rate-limit proofs'),
     s('bal-5', 1.8 * D, 'opus', 'web', 16_500, 9_600, 210_000, 26_000, 'Data retention policy review'),
     s('bal-6', 2.7 * D, 'sonnet', 'desktop', 18_400, 8_900, 275_000, 29_000, 'Dashboard accessibility audit'),
     s('bal-7', 4.1 * D, 'sonnet', 'code', 24_000, 13_200, 610_000, 48_000, 'Playwright visual test harness'),

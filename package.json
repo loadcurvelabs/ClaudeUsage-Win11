@@ -1,14 +1,20 @@
 {
-  "name": "react-example",
+  "name": "claude-usage-win11-widget",
+  "description": "Windows 11 taskbar tray widget and Fluent flyout tile for tracking Claude Pro, Max 5x, and Max 20x (Ultra) usage.",
+  "author": "Claude Usage Widget",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.1.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "desktop:setup": "npm install -D electron electron-builder --legacy-peer-deps",
+    "desktop:dev": "node electron/run-desktop.mjs dev",
+    "desktop:build": "node electron/run-desktop.mjs build"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -27,7 +33,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

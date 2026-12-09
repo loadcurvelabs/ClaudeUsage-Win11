@@ -1,23 +1,39 @@
 import { useEffect, useState } from 'react';
 import { Check, Layers, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { ClaudeMark } from './components/ClaudeMark';
+import { TaskbarWidget } from './components/TaskbarWidget';
 import { UsageFlyoutTile } from './components/UsageFlyoutTile';
 import { UsageLoggerWindow } from './components/UsageLoggerWindow';
 import { WindowsTaskbar } from './components/WindowsTaskbar';
-import { PLAN_ORDER, PLANS, THEME_ORDER, THEMES } from './data/plans';
+import { formatTokens, PLAN_ORDER, PLANS, THEME_ORDER, THEMES } from './data/plans';
 import { useClaudeUsage } from './hooks/useClaudeUsage';
+import { PlanId } from './types/claude';
+import type { ClaudeAccountUsageResult } from './types/desktop';
+import { renderTrayIconDataUrl } from './utils/trayIconCanvas';
 
 const WALLPAPER_URL = '/src/assets/images/win11_dark_wallpaper_1796847491810.jpg';
 
+function getDesktopMode(): 'widget' | 'tray' | 'logger' | null {
+  if (typeof window === 'undefined') return null;
+  const param = new URLSearchParams(window.location.search).get('mode');
+  if (param === 'widget' || param === 'tray' || param === 'logger') return param;
+  return null;
+}
+
 export default function App() {
+  const desktopMode = getDesktopMode();
   const {
     activePlan,
     sessions,
     widgetPosition,
     theme,
+    calibration,
+    liveAccountUsage,
+    dataSource,
     syncIntervalMinutes,
     lastSyncedAt,
     isSyncing,
+    isConnectingAccount,
     refreshPulseKey,
     cooldownRemainingSec,
     nextAutoSyncAt,
@@ -27,6 +43,12 @@ export default function App() {
     setActivePlan,
     setWidgetPosition,
     setTheme,
+    setCalibration,
+    clearCalibration,
+    syncLocalLogs,
+    connectClaudeAccount,
+    disconnectClaudeAccount,
+    applyAccountUsageResult,
     setSyncIntervalMinutes,
     manualSync,
     logSession,
@@ -43,10 +65,182 @@ export default function App() {
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [wallpaperFailed, setWallpaperFailed] = useState(false);
 
-  // Sync active theme attribute on root <html> for scrollbars and base canvas
+  // Sync active theme attribute on root <html> for scrollbars and transparent Electron windows
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    if (desktopMode === 'tray' || desktopMode === 'widget') {
+      document.documentElement.style.backgroundColor = 'transparent';
+      document.body.style.backgroundColor = 'transparent';
+    }
+  }, [desktopMode, theme]);
+
+  // Push live usage percentage + HiDPI badge PNG + widget alignment to native Windows 11 Electron tray
+  useEffect(() => {
+    const api = window.claudeWidgetDesktop;
+    if (!api) return;
+
+    const iconDataUrl = renderTrayIconDataUrl(
+      metrics.primaryTaskbarPercent,
+      metrics.primaryStatusLevel,
+      isSyncing
+    );
+
+    api.updateTray({
+      percent: metrics.primaryTaskbarPercent,
+      windowLabel: metrics.primaryTaskbarWindowLabel,
+      tokenLabel: `${formatTokens(metrics.taskbarTokenCount)} ${metrics.taskbarTokenWindowLabel}`,
+      planId: activePlan,
+      planName: metrics.plan.name,
+      statusLevel: metrics.primaryStatusLevel,
+      widgetPosition,
+      iconDataUrl,
+    });
+  }, [
+    activePlan,
+    isSyncing,
+    metrics.plan.name,
+    metrics.primaryStatusLevel,
+    metrics.primaryTaskbarPercent,
+    metrics.primaryTaskbarWindowLabel,
+    metrics.taskbarTokenCount,
+    metrics.taskbarTokenWindowLabel,
+    widgetPosition,
+  ]);
+
+  // Listen for native Windows 11 tray / widget context-menu commands
+  useEffect(() => {
+    const api = window.claudeWidgetDesktop;
+    if (!api) return;
+
+    return api.onCommand(({ command, payload }) => {
+      if (
+        command === 'set-plan' &&
+        (payload === 'pro' || payload === 'max_5x' || payload === 'max_20x')
+      ) {
+        setActivePlan(payload as PlanId);
+      } else if (command === 'manual-sync') {
+        manualSync();
+      } else if (
+        command === 'set-widget-position' &&
+        (payload === 'left' || payload === 'right')
+      ) {
+        setWidgetPosition(payload);
+      } else if (command === 'account-connected' && payload && typeof payload === 'object') {
+        applyAccountUsageResult(payload as ClaudeAccountUsageResult, true);
+      }
+    });
+  }, [applyAccountUsageResult, manualSync, setActivePlan, setWidgetPosition]);
+
+  // Native Electron Mode 0: Always-Visible Docked Windows 11 Taskbar Widget Pill
+  if (desktopMode === 'widget') {
+    return (
+      <div
+        data-theme={theme}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          window.claudeWidgetDesktop?.showWidgetContextMenu();
+        }}
+        className="flex h-screen w-screen items-center justify-center overflow-hidden bg-transparent select-none"
+        style={{ fontFamily: 'var(--cw-font-ui)' }}
+      >
+        <div
+          className="win11-taskbar flex h-[40px] w-full items-center justify-center border border-[var(--cw-border)]"
+          style={{ borderRadius: 'var(--cw-radius-control)' }}
+        >
+          <TaskbarWidget
+            metrics={metrics}
+            isOpen={false}
+            isSyncing={isSyncing}
+            refreshPulseKey={refreshPulseKey}
+            onToggle={() => window.claudeWidgetDesktop?.toggleFlyout()}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Native Electron Mode 1: Standalone Frameless Tray Flyout Tile
+  if (desktopMode === 'tray') {
+    return (
+      <div
+        data-theme={theme}
+        className="h-screen w-screen overflow-hidden bg-transparent p-1.5 text-[var(--cw-text)]"
+        style={{ fontFamily: 'var(--cw-font-ui)' }}
+      >
+        <UsageFlyoutTile
+          standalone
+          metrics={metrics}
+          now={now}
+          theme={theme}
+          widgetPosition={widgetPosition}
+          syncIntervalMinutes={syncIntervalMinutes}
+          lastSyncedAt={lastSyncedAt}
+          isSyncing={isSyncing}
+          cooldownRemainingSec={cooldownRemainingSec}
+          nextAutoSyncAt={nextAutoSyncAt}
+          calibration={calibration}
+          liveAccountUsage={liveAccountUsage}
+          isConnectingAccount={isConnectingAccount}
+          dataSource={dataSource}
+          onSelectPlan={setActivePlan}
+          onSelectTheme={setTheme}
+          onSetCalibration={setCalibration}
+          onClearCalibration={clearCalibration}
+          onConnectAccount={connectClaudeAccount}
+          onDisconnectAccount={disconnectClaudeAccount}
+          onQuickLog={(m, s) => quickLog(m, s, 'standard')}
+          onManualSync={manualSync}
+          onChangeSyncInterval={setSyncIntervalMinutes}
+          onOpenLogger={() => window.claudeWidgetDesktop?.openLogger()}
+          onClose={() => window.claudeWidgetDesktop?.hideFlyout()}
+        />
+      </div>
+    );
+  }
+
+  // Native Electron Mode 2: Standalone Usage Logger Window
+  if (desktopMode === 'logger') {
+    return (
+      <div
+        data-theme={theme}
+        className="h-screen w-screen overflow-hidden bg-[var(--cw-canvas)] text-[var(--cw-text)]"
+        style={{ fontFamily: 'var(--cw-font-ui)' }}
+      >
+        <UsageLoggerWindow
+          standalone
+          activePlan={activePlan}
+          theme={theme}
+          metrics={metrics}
+          sessions={sessions}
+          widgetPosition={widgetPosition}
+          syncIntervalMinutes={syncIntervalMinutes}
+          calibration={calibration}
+          liveAccountUsage={liveAccountUsage}
+          isConnectingAccount={isConnectingAccount}
+          dataSource={dataSource}
+          isFlyoutOpen={false}
+          isMaximized={true}
+          onSelectPlan={setActivePlan}
+          onSelectTheme={setTheme}
+          onSetWidgetPosition={setWidgetPosition}
+          onChangeSyncInterval={setSyncIntervalMinutes}
+          onSetCalibration={setCalibration}
+          onClearCalibration={clearCalibration}
+          onConnectAccount={connectClaudeAccount}
+          onDisconnectAccount={disconnectClaudeAccount}
+          onSyncLocalLogs={() => void syncLocalLogs(false)}
+          onLogSession={logSession}
+          onDeleteSession={deleteSession}
+          onClearAll={clearAllSessions}
+          onResetFiveHour={resetFiveHourWindow}
+          onApplyScenario={applyScenario}
+          onMinimize={() => window.claudeWidgetDesktop?.windowAction('minimize')}
+          onToggleMaximize={() => window.claudeWidgetDesktop?.windowAction('maximize')}
+          onClose={() => window.claudeWidgetDesktop?.windowAction('close')}
+        />
+      </div>
+    );
+  }
 
   const handleDesktopBackdropClick = () => {
     if (isStartOpen) setIsStartOpen(false);
@@ -155,12 +349,21 @@ export default function App() {
               sessions={sessions}
               widgetPosition={widgetPosition}
               syncIntervalMinutes={syncIntervalMinutes}
+              calibration={calibration}
+              liveAccountUsage={liveAccountUsage}
+              isConnectingAccount={isConnectingAccount}
+              dataSource={dataSource}
               isFlyoutOpen={isFlyoutOpen}
               isMaximized={isLoggerMaximized}
               onSelectPlan={setActivePlan}
               onSelectTheme={setTheme}
               onSetWidgetPosition={setWidgetPosition}
               onChangeSyncInterval={setSyncIntervalMinutes}
+              onSetCalibration={setCalibration}
+              onClearCalibration={clearCalibration}
+              onConnectAccount={connectClaudeAccount}
+              onDisconnectAccount={disconnectClaudeAccount}
+              onSyncLocalLogs={() => void syncLocalLogs(false)}
               onLogSession={logSession}
               onDeleteSession={deleteSession}
               onClearAll={clearAllSessions}
@@ -324,8 +527,16 @@ export default function App() {
           isSyncing={isSyncing}
           cooldownRemainingSec={cooldownRemainingSec}
           nextAutoSyncAt={nextAutoSyncAt}
+          calibration={calibration}
+          liveAccountUsage={liveAccountUsage}
+          isConnectingAccount={isConnectingAccount}
+          dataSource={dataSource}
           onSelectPlan={setActivePlan}
           onSelectTheme={setTheme}
+          onSetCalibration={setCalibration}
+          onClearCalibration={clearCalibration}
+          onConnectAccount={connectClaudeAccount}
+          onDisconnectAccount={disconnectClaudeAccount}
           onQuickLog={(m, s) => quickLog(m, s, 'standard')}
           onManualSync={manualSync}
           onChangeSyncInterval={setSyncIntervalMinutes}

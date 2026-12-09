@@ -5,25 +5,31 @@ import {
   getPresetTokenProfile,
   getStatusFromPercent,
   MODEL_META,
+  MODEL_ORDER,
   PLANS,
   SURFACE_META,
   THEMES,
+  toLocalDateKey,
 } from '../data/plans';
 import {
   BreakdownRow,
   ClaudeModel,
   ClaudeSurface,
   DailyActivityPoint,
+  DataSource,
   DerivedUsageMetrics,
   IntensityPreset,
+  LiveAccountUsage,
   PlanId,
   ScenarioId,
   ThemeId,
   TokenTelemetry,
+  UsageCalibration,
   UsageSession,
 } from '../types/claude';
+import type { ClaudeAccountUsageResult } from '../types/desktop';
 
-const STORAGE_KEY = 'win11_claude_usage_widget_v1';
+const STORAGE_KEY = 'win11_claude_usage_widget_v2';
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -40,6 +46,13 @@ interface PersistedState {
   syncIntervalMinutes: SyncIntervalMinutes;
   lastSyncedAt: number;
   theme: ThemeId;
+  calibration: UsageCalibration | null;
+  liveAccountUsage: LiveAccountUsage | null;
+  dataSource: DataSource;
+}
+
+function isRunningInElectron(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.claudeWidgetDesktop?.isElectron);
 }
 
 function loadInitialState(): PersistedState {
@@ -65,6 +78,14 @@ function loadInitialState(): PersistedState {
           typeof parsed.theme === 'string' && validThemes.includes(parsed.theme as ThemeId)
             ? (parsed.theme as ThemeId)
             : 'obsidian';
+        const dataSource: DataSource =
+          parsed.dataSource === 'claude-account' ||
+          parsed.dataSource === 'local-logs' ||
+          parsed.dataSource === 'manual' ||
+          parsed.dataSource === 'sample'
+            ? parsed.dataSource
+            : 'manual';
+
         return {
           activePlan: parsed.activePlan,
           sessions: parsed.sessions,
@@ -76,6 +97,9 @@ function loadInitialState(): PersistedState {
           lastSyncedAt:
             typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : Date.now() - 4 * 60_000,
           theme,
+          calibration: parsed.calibration ?? null,
+          liveAccountUsage: parsed.liveAccountUsage ?? null,
+          dataSource,
         };
       }
     }
@@ -83,15 +107,37 @@ function loadInitialState(): PersistedState {
     // Ignore storage read errors and seed fresh defaults
   }
 
+  // On native Windows 11 Electron desktop, start clean (0% until Claude account / local logs load)
+  // rather than seeding fake demo sessions that inflate percentages.
+  if (isRunningInElectron()) {
+    return {
+      activePlan: 'max_5x',
+      sessions: [],
+      weeklyResetAnchorDay: 4,
+      weeklyResetHour: 14,
+      widgetPosition: 'left',
+      syncIntervalMinutes: 15,
+      lastSyncedAt: Date.now(),
+      theme: 'obsidian',
+      calibration: null,
+      liveAccountUsage: null,
+      dataSource: 'local-logs',
+    };
+  }
+
+  // In web preview mode, seed a realistic balanced sample workload
   return {
     activePlan: 'max_5x',
     sessions: buildScenarioSessions('balanced', 'max_5x'),
-    weeklyResetAnchorDay: 4, // Thursday 14:00
+    weeklyResetAnchorDay: 4,
     weeklyResetHour: 14,
     widgetPosition: 'left',
     syncIntervalMinutes: 15,
     lastSyncedAt: Date.now() - 3 * 60_000,
     theme: 'obsidian',
+    calibration: null,
+    liveAccountUsage: null,
+    dataSource: 'sample',
   };
 }
 
@@ -156,12 +202,164 @@ export function useClaudeUsage() {
   const [now, setNow] = useState<number>(() => Date.now());
   const [lastToast, setLastToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isConnectingAccount, setIsConnectingAccount] = useState(false);
   const [refreshCooldownUntil, setRefreshCooldownUntil] = useState<number>(0);
   const [refreshPulseKey, setRefreshPulseKey] = useState<number>(0);
 
   const triggerRefreshPulse = useCallback(() => {
     setRefreshPulseKey((k) => k + 1);
   }, []);
+
+  const showToast = useCallback((message: string) => {
+    setLastToast(message);
+    window.setTimeout(() => {
+      setLastToast((prev) => (prev === message ? null : prev));
+    }, 3200);
+  }, []);
+
+  const applyAccountUsageResult = useCallback(
+    (result: ClaudeAccountUsageResult, autoSwitchPlan = false) => {
+      if (!result.ok || !result.method) return false;
+
+      const live: LiveAccountUsage = {
+        method: result.method,
+        accountLabel: result.accountLabel || 'Claude Account',
+        fiveHourPercent: result.fiveHourPercent ?? null,
+        fiveHourResetAt: result.fiveHourResetAt ?? null,
+        weeklyPercent: result.weeklyPercent ?? null,
+        weeklyResetAt: result.weeklyResetAt ?? null,
+        fetchedAt: result.fetchedAt ?? Date.now(),
+      };
+
+      setState((prev) => ({
+        ...prev,
+        activePlan: autoSwitchPlan && result.detectedPlan ? result.detectedPlan : prev.activePlan,
+        liveAccountUsage: live,
+        calibration: null,
+        lastSyncedAt: Date.now(),
+        dataSource: 'claude-account',
+      }));
+      triggerRefreshPulse();
+      return true;
+    },
+    [triggerRefreshPulse]
+  );
+
+  // Read real local Claude Code JSONL logs from disk when running in Electron (zero network pulls)
+  const syncLocalLogs = useCallback(
+    async (silent = false) => {
+      const api = window.claudeWidgetDesktop;
+      if (!api?.readLocalLogs) return false;
+      try {
+        const result = await api.readLocalLogs();
+        if (result.rootFound) {
+          setState((prev) => {
+            // Preserve any manually entered sessions alongside real local Claude Code logs
+            const manualSessions = prev.sessions.filter((s) => !s.id.startsWith('local-'));
+            const merged = [...result.sessions, ...manualSessions].sort(
+              (a, b) => b.timestamp - a.timestamp
+            );
+            return {
+              ...prev,
+              sessions: merged,
+              lastSyncedAt: Date.now(),
+              dataSource: prev.liveAccountUsage ? 'claude-account' : 'local-logs',
+            };
+          });
+          triggerRefreshPulse();
+          if (!silent) {
+            showToast(
+              result.sessions.length > 0
+                ? `Synced ${result.sessions.length} local Claude Code entries (${result.filesScanned} files)`
+                : 'No Claude Code logs in the last 7 days'
+            );
+          }
+          return true;
+        }
+      } catch {
+        // Ignore local disk read errors
+      }
+      return false;
+    },
+    [showToast, triggerRefreshPulse]
+  );
+
+  // Fetch exact official percentages from user's locally authorized Claude account (or local Claude Code OAuth)
+  const syncAccountUsage = useCallback(
+    async (silent = false) => {
+      const api = window.claudeWidgetDesktop;
+      if (!api?.fetchAccountUsage) return false;
+      try {
+        const res = await api.fetchAccountUsage();
+        if (res.ok) {
+          applyAccountUsageResult(res, false);
+          if (!silent) {
+            const label =
+              res.method === 'claude-code-oauth' ? 'Claude Code OAuth' : res.accountLabel || 'Claude';
+            showToast(`Synced live usage from ${label}`);
+          }
+          return true;
+        }
+        if (!silent && res.reason === 'rate-limited') {
+          const mins = Math.max(1, Math.ceil((res.retryAfterSec ?? 600) / 60));
+          showToast(`Claude rate limit active · backing off for ~${mins}m`);
+        } else if (!silent && (res.reason === 'auth-expired' || res.reason === 'oauth-expired')) {
+          showToast('Claude session expired · click Connect Claude Account to re-authorize');
+        }
+      } catch {
+        // Ignore transient sync errors
+      }
+      return false;
+    },
+    [applyAccountUsageResult, showToast]
+  );
+
+  const connectClaudeAccount = useCallback(async () => {
+    const api = window.claudeWidgetDesktop;
+    if (!api?.connectClaudeAccount) {
+      showToast('Sign-in runs locally inside the Windows 11 desktop app (.exe)');
+      return;
+    }
+    if (isConnectingAccount) return;
+    setIsConnectingAccount(true);
+    try {
+      const res = await api.connectClaudeAccount();
+      if (res.ok) {
+        applyAccountUsageResult(res, true);
+        void syncLocalLogs(true);
+        showToast(`Connected to ${res.accountLabel || 'Claude Account'} · live % synced`);
+      } else if (res.reason === 'rate-limited') {
+        const mins = Math.max(1, Math.ceil((res.retryAfterSec ?? 600) / 60));
+        showToast(`Connected, but Claude rate-limited usage check · retry in ~${mins}m`);
+      } else if (res.reason !== 'cancelled' && res.reason !== 'already-open') {
+        showToast('Could not verify Claude sign-in · try again or calibrate manually');
+      }
+    } finally {
+      setIsConnectingAccount(false);
+    }
+  }, [applyAccountUsageResult, isConnectingAccount, showToast, syncLocalLogs]);
+
+  const disconnectClaudeAccount = useCallback(async () => {
+    const api = window.claudeWidgetDesktop;
+    if (api?.disconnectClaudeAccount) {
+      await api.disconnectClaudeAccount();
+    }
+    setState((prev) => ({
+      ...prev,
+      liveAccountUsage: null,
+      dataSource: prev.sessions.some((s) => s.id.startsWith('local-')) ? 'local-logs' : 'manual',
+    }));
+    triggerRefreshPulse();
+    showToast('Disconnected local Claude account session');
+  }, [showToast, triggerRefreshPulse]);
+
+  // On Electron startup, automatically pull real local Claude Code logs + authorized account usage once
+  useEffect(() => {
+    if (isRunningInElectron()) {
+      void syncLocalLogs(true);
+      void syncAccountUsage(true);
+    }
+  }, [syncAccountUsage, syncLocalLogs]);
 
   // Local 1-second clock ONLY updates local UI countdowns & Windows taskbar clock (zero data pulls)
   useEffect(() => {
@@ -174,11 +372,16 @@ export function useClaudeUsage() {
     if (state.syncIntervalMinutes === 0) return;
     const intervalMs = state.syncIntervalMinutes * 60_000;
     const id = window.setInterval(() => {
-      setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
-      setRefreshPulseKey((k) => k + 1);
+      if (isRunningInElectron()) {
+        void syncLocalLogs(true);
+        void syncAccountUsage(true);
+      } else {
+        setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
+        setRefreshPulseKey((k) => k + 1);
+      }
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [state.syncIntervalMinutes]);
+  }, [state.syncIntervalMinutes, syncAccountUsage, syncLocalLogs]);
 
   useEffect(() => {
     try {
@@ -188,11 +391,14 @@ export function useClaudeUsage() {
     }
   }, [state]);
 
-  const showToast = useCallback((message: string) => {
-    setLastToast(message);
-    window.setTimeout(() => {
-      setLastToast((prev) => (prev === message ? null : prev));
-    }, 2800);
+  // Keep Electron Widget, Tray Flyout, and Logger windows synchronized in real time
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      setState(loadInitialState());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const setActivePlan = useCallback(
@@ -228,6 +434,40 @@ export function useClaudeUsage() {
     [showToast]
   );
 
+  const setCalibration = useCallback(
+    (weeklyPercent: number | null, fiveHourPercent: number | null) => {
+      const clamp = (v: number | null) =>
+        v === null || Number.isNaN(v) ? null : Math.min(100, Math.max(0, v));
+      const cleanWeekly = clamp(weeklyPercent);
+      const cleanFiveHour = clamp(fiveHourPercent);
+
+      if (cleanWeekly === null && cleanFiveHour === null) {
+        setState((prev) => ({ ...prev, calibration: null }));
+        triggerRefreshPulse();
+        showToast('Cleared GUI calibration');
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        calibration: {
+          weeklyPercent: cleanWeekly,
+          fiveHourPercent: cleanFiveHour,
+          calibratedAt: Date.now(),
+        },
+      }));
+      triggerRefreshPulse();
+      showToast('Calibrated widget to match your Claude GUI %');
+    },
+    [showToast, triggerRefreshPulse]
+  );
+
+  const clearCalibration = useCallback(() => {
+    setState((prev) => ({ ...prev, calibration: null }));
+    triggerRefreshPulse();
+    showToast('Reset to raw token-estimated %');
+  }, [showToast, triggerRefreshPulse]);
+
   const manualSync = useCallback(() => {
     const current = Date.now();
     if (isSyncing) return;
@@ -240,12 +480,20 @@ export function useClaudeUsage() {
     setIsSyncing(true);
     setRefreshCooldownUntil(current + MANUAL_REFRESH_COOLDOWN_MS);
     window.setTimeout(() => {
-      setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
-      setIsSyncing(false);
-      triggerRefreshPulse();
-      showToast('Usage snapshot refreshed (60s cooldown active)');
+      if (isRunningInElectron()) {
+        void (async () => {
+          const syncedAccount = await syncAccountUsage(false);
+          await syncLocalLogs(syncedAccount);
+          setIsSyncing(false);
+        })();
+      } else {
+        setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
+        setIsSyncing(false);
+        triggerRefreshPulse();
+        showToast('Usage snapshot refreshed (60s cooldown active)');
+      }
     }, 850);
-  }, [isSyncing, refreshCooldownUntil, showToast, triggerRefreshPulse]);
+  }, [isSyncing, refreshCooldownUntil, showToast, syncAccountUsage, syncLocalLogs, triggerRefreshPulse]);
 
   const cooldownRemainingSec = Math.max(0, Math.ceil((refreshCooldownUntil - now) / 1000));
   const nextAutoSyncAt =
@@ -263,6 +511,7 @@ export function useClaudeUsage() {
       setState((prev) => ({
         ...prev,
         sessions: [created, ...prev.sessions],
+        dataSource: prev.dataSource === 'sample' ? 'manual' : prev.dataSource,
       }));
       triggerRefreshPulse();
       showToast(`Logged ${MODEL_META[entry.model].shortLabel} session`);
@@ -306,7 +555,12 @@ export function useClaudeUsage() {
   );
 
   const clearAllSessions = useCallback(() => {
-    setState((prev) => ({ ...prev, sessions: [] }));
+    setState((prev) => ({
+      ...prev,
+      sessions: [],
+      calibration: null,
+      dataSource: prev.liveAccountUsage ? 'claude-account' : 'manual',
+    }));
     triggerRefreshPulse();
     showToast('Cleared all logged sessions');
   }, [showToast, triggerRefreshPulse]);
@@ -316,6 +570,9 @@ export function useClaudeUsage() {
       setState((prev) => ({
         ...prev,
         sessions: buildScenarioSessions(scenario, prev.activePlan),
+        calibration: null,
+        liveAccountUsage: null,
+        dataSource: 'sample',
       }));
       triggerRefreshPulse();
       const labels: Record<ScenarioId, string> = {
@@ -334,6 +591,9 @@ export function useClaudeUsage() {
     setState((prev) => ({
       ...prev,
       sessions: prev.sessions.filter((s) => s.timestamp < cutoff),
+      calibration: prev.calibration
+        ? { ...prev.calibration, fiveHourPercent: null }
+        : null,
     }));
     triggerRefreshPulse();
     showToast('Cleared sessions inside the active 5-hour window');
@@ -355,10 +615,37 @@ export function useClaudeUsage() {
 
     const weeklyTokens = aggregateTokenTelemetry(weeklySessions, plan.weeklyBudgetUnits);
     const todayTokens = aggregateTokenTelemetry(todaySessions, plan.weeklyBudgetUnits);
-    const weeklyPercent = Math.min(
+
+    let weeklyPercent = Math.min(
       100,
       (weeklyTokens.effectiveUnits / plan.weeklyBudgetUnits) * 100
     );
+
+    const live = state.liveAccountUsage;
+    const hasFreshLiveWeekly =
+      live !== null &&
+      live.weeklyPercent !== null &&
+      now - live.fetchedAt < SEVEN_DAYS_MS &&
+      (!live.weeklyResetAt || now < live.weeklyResetAt);
+
+    if (hasFreshLiveWeekly && live && live.weeklyPercent !== null) {
+      weeklyPercent = live.weeklyPercent;
+    }
+
+    // Apply manual GUI weekly calibration baseline ONLY if set after live sync (or when no live sync)
+    if (
+      state.calibration &&
+      state.calibration.weeklyPercent !== null &&
+      now - state.calibration.calibratedAt < SEVEN_DAYS_MS &&
+      (!live || state.calibration.calibratedAt > live.fetchedAt)
+    ) {
+      const postCalSessions = weeklySessions.filter(
+        (s) => s.timestamp > state.calibration!.calibratedAt
+      );
+      const postCalAgg = aggregateTokenTelemetry(postCalSessions, plan.weeklyBudgetUnits);
+      const postCalDelta = (postCalAgg.effectiveUnits / plan.weeklyBudgetUnits) * 100;
+      weeklyPercent = Math.min(100, state.calibration.weeklyPercent + postCalDelta);
+    }
 
     let fiveHourTokens: TokenTelemetry | null = null;
     let fiveHourPercent: number | null = null;
@@ -372,23 +659,57 @@ export function useClaudeUsage() {
         100,
         (fiveHourTokens.effectiveUnits / plan.fiveHourBudgetUnits) * 100
       );
+
+      const hasFreshLiveFiveHour =
+        live !== null &&
+        live.fiveHourPercent !== null &&
+        now - live.fetchedAt < FIVE_HOURS_MS &&
+        (!live.fiveHourResetAt || now < live.fiveHourResetAt);
+
+      if (hasFreshLiveFiveHour && live && live.fiveHourPercent !== null) {
+        fiveHourPercent = live.fiveHourPercent;
+      }
+
+      // Apply user's Claude GUI 5h calibration baseline if set after live sync
+      if (
+        state.calibration &&
+        state.calibration.fiveHourPercent !== null &&
+        now - state.calibration.calibratedAt < FIVE_HOURS_MS &&
+        (!live || state.calibration.calibratedAt > live.fetchedAt)
+      ) {
+        const postCal5h = fiveHourSessions.filter(
+          (s) => s.timestamp > state.calibration!.calibratedAt
+        );
+        const postCal5hAgg = aggregateTokenTelemetry(postCal5h, plan.fiveHourBudgetUnits);
+        const delta5h = (postCal5hAgg.effectiveUnits / plan.fiveHourBudgetUnits) * 100;
+        fiveHourPercent = Math.min(100, state.calibration.fiveHourPercent + delta5h);
+      }
+
       const fiveHourStatus = getStatusFromPercent(fiveHourPercent);
       fiveHourStatusLevel = fiveHourStatus.level;
       fiveHourStatusLabel = fiveHourStatus.label;
 
-      if (fiveHourSessions.length > 0) {
+      if (hasFreshLiveFiveHour && live && live.fiveHourResetAt) {
+        fiveHourResetAt = live.fiveHourResetAt;
+      } else if (fiveHourSessions.length > 0) {
         const oldestInWindow = Math.min(...fiveHourSessions.map((s) => s.timestamp));
         fiveHourResetAt = oldestInWindow + FIVE_HOURS_MS;
+      } else if (
+        state.calibration &&
+        state.calibration.fiveHourPercent !== null &&
+        state.calibration.fiveHourPercent > 0 &&
+        now - state.calibration.calibratedAt < FIVE_HOURS_MS
+      ) {
+        fiveHourResetAt = state.calibration.calibratedAt + FIVE_HOURS_MS;
       } else {
         fiveHourResetAt = null;
       }
     }
 
-    const weeklyResetAt = computeNextWeeklyReset(
-      now,
-      state.weeklyResetAnchorDay,
-      state.weeklyResetHour
-    );
+    const weeklyResetAt =
+      hasFreshLiveWeekly && live && live.weeklyResetAt
+        ? live.weeklyResetAt
+        : computeNextWeeklyReset(now, state.weeklyResetAnchorDay, state.weeklyResetHour);
 
     const weeklyStatus = getStatusFromPercent(weeklyPercent);
 
@@ -421,8 +742,7 @@ export function useClaudeUsage() {
 
     // Breakdown by model (weekly pool)
     const totalWeeklyUnits = weeklyTokens.effectiveUnits;
-    const modelOrder: ClaudeModel[] = ['opus', 'sonnet', 'haiku'];
-    const modelBreakdown: BreakdownRow[] = modelOrder.map((m) => {
+    const modelBreakdown: BreakdownRow[] = MODEL_ORDER.map((m) => {
       const matching = weeklySessions.filter((s) => s.model === m);
       const agg = aggregateTokenTelemetry(matching, plan.weeklyBudgetUnits);
       return {
@@ -452,7 +772,7 @@ export function useClaudeUsage() {
       };
     });
 
-    // 7-day daily history (oldest -> today)
+    // 7-day daily history (oldest -> today, strictly in local timezone)
     const dailyHistory: DailyActivityPoint[] = [];
     const todayDate = new Date(now);
     todayDate.setHours(0, 0, 0, 0);
@@ -467,7 +787,7 @@ export function useClaudeUsage() {
         (s) => s.timestamp >= startMs && s.timestamp < endMs
       );
       const agg = aggregateTokenTelemetry(daySessions, plan.weeklyBudgetUnits);
-      const dateKey = dayStart.toISOString().slice(0, 10);
+      const dateKey = toLocalDateKey(dayStart);
       const dayLabel = dayStart.toLocaleDateString(undefined, { weekday: 'short' });
 
       dailyHistory.push({
@@ -481,7 +801,6 @@ export function useClaudeUsage() {
       });
     }
 
-    // Projected days remaining based on active days average
     const activeDays = Math.max(
       1,
       dailyHistory.filter((d) => d.sessionsCount > 0).length
@@ -517,16 +836,28 @@ export function useClaudeUsage() {
       dailyHistory,
       projectedDaysRemaining,
     };
-  }, [now, state.activePlan, state.sessions, state.weeklyResetAnchorDay, state.weeklyResetHour]);
+  }, [
+    now,
+    state.activePlan,
+    state.calibration,
+    state.liveAccountUsage,
+    state.sessions,
+    state.weeklyResetAnchorDay,
+    state.weeklyResetHour,
+  ]);
 
   return {
     activePlan: state.activePlan,
     sessions: state.sessions,
     widgetPosition: state.widgetPosition,
     theme: state.theme,
+    calibration: state.calibration,
+    liveAccountUsage: state.liveAccountUsage,
+    dataSource: state.dataSource,
     syncIntervalMinutes: state.syncIntervalMinutes,
     lastSyncedAt: state.lastSyncedAt,
     isSyncing,
+    isConnectingAccount,
     refreshPulseKey,
     cooldownRemainingSec,
     nextAutoSyncAt,
@@ -536,6 +867,12 @@ export function useClaudeUsage() {
     setActivePlan,
     setWidgetPosition,
     setTheme,
+    setCalibration,
+    clearCalibration,
+    syncLocalLogs,
+    connectClaudeAccount,
+    disconnectClaudeAccount,
+    applyAccountUsageResult,
     setSyncIntervalMinutes,
     manualSync,
     logSession,

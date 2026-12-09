@@ -6,13 +6,18 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Link2,
+  LogOut,
   Palette,
   Plus,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
+  UserCheck,
 } from 'lucide-react';
 import {
   formatCountdown,
+  formatLocalClock,
   formatPercent,
   formatResetSchedule,
   formatTokens,
@@ -25,10 +30,13 @@ import { SyncIntervalMinutes } from '../hooks/useClaudeUsage';
 import {
   ClaudeModel,
   ClaudeSurface,
+  DataSource,
   DerivedUsageMetrics,
+  LiveAccountUsage,
   PlanId,
   StatusLevel,
   ThemeId,
+  UsageCalibration,
 } from '../types/claude';
 import { ClaudeCodeSpinner } from './ClaudeMark';
 
@@ -42,13 +50,22 @@ interface UsageFlyoutTileProps {
   isSyncing: boolean;
   cooldownRemainingSec: number;
   nextAutoSyncAt: number | null;
+  calibration: UsageCalibration | null;
+  liveAccountUsage: LiveAccountUsage | null;
+  isConnectingAccount: boolean;
+  dataSource: DataSource;
   onSelectPlan: (planId: PlanId) => void;
   onSelectTheme: (themeId: ThemeId) => void;
+  onSetCalibration: (weeklyPercent: number | null, fiveHourPercent: number | null) => void;
+  onClearCalibration: () => void;
+  onConnectAccount: () => void;
+  onDisconnectAccount: () => void;
   onQuickLog: (model: ClaudeModel, surface: ClaudeSurface) => void;
   onManualSync: () => void;
   onChangeSyncInterval: (minutes: SyncIntervalMinutes) => void;
   onOpenLogger: () => void;
   onClose: () => void;
+  standalone?: boolean;
 }
 
 type BreakdownTab = 'model' | 'surface' | 'daily';
@@ -113,19 +130,55 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
   isSyncing,
   cooldownRemainingSec,
   nextAutoSyncAt,
+  calibration,
+  liveAccountUsage,
+  isConnectingAccount,
+  dataSource,
   onSelectPlan,
   onSelectTheme,
+  onSetCalibration,
+  onClearCalibration,
+  onConnectAccount,
+  onDisconnectAccount,
   onQuickLog,
   onManualSync,
   onChangeSyncInterval,
   onOpenLogger,
   onClose,
+  standalone = false,
 }) => {
   const { plan } = metrics;
   const [tokenScope, setTokenScope] = useState<'5h' | 'daily' | 'weekly'>('5h');
   const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('model');
   const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
-  const [activeDrawer, setActiveDrawer] = useState<'none' | 'sync' | 'theme'>('none');
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'sync' | 'theme' | 'calibrate'>('none');
+  const [calWeeklyInput, setCalWeeklyInput] = useState<string>('');
+  const [calFiveHourInput, setCalFiveHourInput] = useState<string>('');
+
+  const openCalibrateDrawer = () => {
+    setActiveDrawer((prev) => {
+      if (prev === 'calibrate') return 'none';
+      setCalWeeklyInput(String(Math.round(metrics.weeklyPercent)));
+      setCalFiveHourInput(
+        plan.hasFiveHourGate && metrics.fiveHourPercent !== null
+          ? String(Math.round(metrics.fiveHourPercent))
+          : ''
+      );
+      return 'calibrate';
+    });
+  };
+
+  const handleApplyCalibration = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedWeekly =
+      calWeeklyInput.trim() === '' ? null : Number.parseFloat(calWeeklyInput);
+    const parsedFiveHour =
+      !plan.hasFiveHourGate || calFiveHourInput.trim() === ''
+        ? null
+        : Number.parseFloat(calFiveHourInput);
+    onSetCalibration(parsedWeekly, parsedFiveHour);
+    setActiveDrawer('none');
+  };
 
   // Align active token scope when switching between 5h-gated plans (Pro/Max 5x) and Ultra (Daily/Weekly only)
   useEffect(() => {
@@ -173,6 +226,9 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
     nextAutoSyncAt !== null ? Math.max(1, Math.ceil((nextAutoSyncAt - now) / 60_000)) : null;
 
   const positionClass = widgetPosition === 'right' ? 'right-3' : 'left-3';
+  const containerClass = standalone
+    ? 'win11-acrylic relative h-full w-full overflow-y-auto border border-[var(--cw-border)] text-[var(--cw-text)]'
+    : `win11-acrylic fixed bottom-[58px] ${positionClass} z-40 w-[412px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] overflow-y-auto border border-[var(--cw-border)] text-[var(--cw-text)] transition-all duration-150 ease-out`;
 
   return (
     <div
@@ -180,9 +236,11 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
       aria-label="Claude usage details tile"
       style={{
         borderRadius: 'var(--cw-radius-tile)',
-        boxShadow: 'var(--cw-shadow-elevated), inset 0 1px 0 var(--cw-inset-highlight)',
+        boxShadow: standalone
+          ? 'inset 0 1px 0 var(--cw-inset-highlight)'
+          : 'var(--cw-shadow-elevated), inset 0 1px 0 var(--cw-inset-highlight)',
       }}
-      className={`win11-acrylic fixed bottom-[58px] ${positionClass} z-40 w-[412px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] overflow-y-auto border border-[var(--cw-border)] text-[var(--cw-text)] transition-all duration-150 ease-out`}
+      className={containerClass}
     >
       {/* Section 1: Plan Header, Actions & Inline Plan Switcher */}
       <div className="px-5 pt-4 pb-3.5">
@@ -243,6 +301,43 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
 
             <button
               type="button"
+              onClick={openCalibrateDrawer}
+              title={
+                liveAccountUsage
+                  ? `Connected to ${liveAccountUsage.accountLabel} · Account & calibration`
+                  : 'Connect Claude account or calibrate %'
+              }
+              aria-expanded={activeDrawer === 'calibrate'}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className={`flex h-8 w-8 items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)] ${
+                activeDrawer === 'calibrate'
+                  ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)]'
+                  : 'text-[var(--cw-text-muted)] hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)]'
+              }`}
+            >
+              {liveAccountUsage ? (
+                <UserCheck
+                  className="h-4 w-4"
+                  style={
+                    activeDrawer !== 'calibrate'
+                      ? { color: 'var(--cw-nominal-icon)' }
+                      : undefined
+                  }
+                />
+              ) : (
+                <SlidersHorizontal
+                  className="h-4 w-4"
+                  style={
+                    calibration !== null && activeDrawer !== 'calibrate'
+                      ? { color: 'var(--cw-accent-soft)' }
+                      : undefined
+                  }
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveDrawer((d) => (d === 'theme' ? 'none' : 'theme'))}
               title="Switch widget theme"
               aria-expanded={activeDrawer === 'theme'}
@@ -298,6 +393,165 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             );
           })}
         </div>
+
+        {/* Local Claude Account Sync & Manual GUI % Calibration Drawer */}
+        {activeDrawer === 'calibrate' && (
+          <div className="mt-3 border-t border-[var(--cw-border-subtle)] pt-3 space-y-3">
+            {/* Local Claude Account Authorization */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-medium text-[var(--cw-text-secondary)]">
+                  Claude Account Sync (Local)
+                </span>
+                <span
+                  className="text-[11px] font-medium"
+                  style={{
+                    color: liveAccountUsage
+                      ? 'var(--cw-nominal-icon)'
+                      : 'var(--cw-text-muted)',
+                  }}
+                >
+                  {liveAccountUsage ? 'Authorized' : 'Not linked'}
+                </span>
+              </div>
+
+              {liveAccountUsage ? (
+                <div className="mt-2 space-y-2">
+                  <div className="text-[11px] text-[var(--cw-text-muted)]">
+                    <span className="font-medium text-[var(--cw-text)]">
+                      {liveAccountUsage.accountLabel}
+                    </span>
+                    <span className="mx-1.5">·</span>
+                    <span>
+                      {liveAccountUsage.method === 'claude-code-oauth'
+                        ? 'Claude Code OAuth'
+                        : 'Claude.ai session'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onConnectAccount}
+                      disabled={isConnectingAccount}
+                      style={{ borderRadius: 'var(--cw-radius-control)' }}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 border border-[var(--cw-border-subtle)] bg-[var(--cw-hover-bg)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--cw-text-secondary)] transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      Re-authorize
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDisconnectAccount}
+                      style={{ borderRadius: 'var(--cw-radius-control)' }}
+                      className="inline-flex items-center justify-center gap-1 border border-[var(--cw-border-subtle)] bg-[var(--cw-hover-bg)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--cw-text-muted)] transition-colors hover:bg-red-500/15 hover:text-red-500"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Disconnect
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={onConnectAccount}
+                    disabled={isConnectingAccount}
+                    style={{
+                      borderRadius: 'var(--cw-radius-control)',
+                      backgroundColor: 'var(--cw-accent)',
+                      color: 'var(--cw-accent-fg)',
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    {isConnectingAccount ? 'Waiting for Claude sign-in...' : 'Connect Claude Account'}
+                  </button>
+                  <p className="mt-1.5 text-[10.5px] text-[var(--cw-text-muted)] leading-relaxed">
+                    Signs into claude.ai directly on your Windows PC (or reads your local Claude Code OAuth login). Credentials never leave your device.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Manual GUI % Fallback Calibration */}
+            <form
+              onSubmit={handleApplyCalibration}
+              className="border-t border-[var(--cw-border-subtle)] pt-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-medium text-[var(--cw-text-secondary)]">
+                  Manual % Calibration
+                </span>
+                <span className="text-[11px] text-[var(--cw-text-muted)]">
+                  {calibration !== null ? 'Override active' : 'Optional fallback'}
+                </span>
+              </div>
+
+              <div
+                className={`mt-2 grid gap-2 ${plan.hasFiveHourGate ? 'grid-cols-2' : 'grid-cols-1'}`}
+              >
+                {plan.hasFiveHourGate && (
+                  <div>
+                    <label className="block text-[10.5px] text-[var(--cw-text-muted)]">
+                      5-Hour Session %
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={calFiveHourInput}
+                      onChange={(e) => setCalFiveHourInput(e.target.value)}
+                      placeholder="e.g. 4"
+                      style={{ borderRadius: 'var(--cw-radius-control)' }}
+                      className="mt-1 w-full border border-[var(--cw-border)] bg-[var(--cw-input-bg)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--cw-text)] tabular-nums focus:border-[var(--cw-accent)] focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[10.5px] text-[var(--cw-text-muted)]">
+                    Weekly Allowance %
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={calWeeklyInput}
+                    onChange={(e) => setCalWeeklyInput(e.target.value)}
+                    placeholder="e.g. 4"
+                    style={{ borderRadius: 'var(--cw-radius-control)' }}
+                    className="mt-1 w-full border border-[var(--cw-border)] bg-[var(--cw-input-bg)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--cw-text)] tabular-nums focus:border-[var(--cw-accent)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-2">
+                <button
+                  type="submit"
+                  style={{ borderRadius: 'var(--cw-radius-control)' }}
+                  className="flex-1 border border-[var(--cw-border)] bg-[var(--cw-active-bg)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--cw-text)] transition-colors hover:bg-[var(--cw-hover-strong)]"
+                >
+                  Match Claude GUI %
+                </button>
+                {calibration !== null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearCalibration();
+                      setActiveDrawer('none');
+                    }}
+                    style={{ borderRadius: 'var(--cw-radius-control)' }}
+                    className="border border-[var(--cw-border-subtle)] bg-[var(--cw-hover-bg)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--cw-text-secondary)] transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Theme Selector Drawer (Default + 3 Alternative CSS Themes) */}
         {activeDrawer === 'theme' && (
@@ -425,7 +679,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                   <Clock className="h-3 w-3 text-[var(--cw-text-faint)]" />
                   {metrics.fiveHourResetAt !== null
-                    ? `Resets in ${formatCountdown(fiveHourRemainingMs)}`
+                    ? `Resets in ${formatCountdown(fiveHourRemainingMs)} · ${formatLocalClock(metrics.fiveHourResetAt)}`
                     : 'Window idle · starts on first prompt'}
                 </span>
                 <span className="tabular-nums">
@@ -824,25 +1078,25 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
               className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
             >
               <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-              Code
+              Sonnet 5.5
             </button>
             <button
               type="button"
-              onClick={() => onQuickLog('sonnet', 'desktop')}
+              onClick={() => onQuickLog('opus', 'code')}
               style={{ borderRadius: 'var(--cw-radius-control)' }}
               className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
             >
               <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-              Sonnet
+              Opus 5.5
             </button>
             <button
               type="button"
-              onClick={() => onQuickLog('opus', 'desktop')}
+              onClick={() => onQuickLog('fable', 'desktop')}
               style={{ borderRadius: 'var(--cw-radius-control)' }}
               className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
             >
               <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-              Opus
+              Fable 5.2
             </button>
           </div>
 
@@ -865,10 +1119,35 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             {formatSyncAgo(now, lastSyncedAt)}
             <span className="mx-1.5">·</span>
             {syncIntervalMinutes === 0
-              ? 'Manual pull only'
-              : `Next pull in ${nextSyncInMin}m`}
+              ? 'Manual pull'
+              : `Next ${nextSyncInMin}m`}
           </span>
-          <span>{THEMES[theme].shortName} theme</span>
+          <span>
+            {liveAccountUsage ? (
+              <span style={{ color: 'var(--cw-nominal-icon)' }}>
+                {liveAccountUsage.method === 'claude-code-oauth'
+                  ? 'Claude Code OAuth'
+                  : 'Claude Account'}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={openCalibrateDrawer}
+                style={{ color: 'var(--cw-accent-soft)' }}
+                className="font-medium hover:underline"
+              >
+                {calibration !== null
+                  ? 'Calibrated'
+                  : dataSource === 'local-logs'
+                    ? 'Connect Claude'
+                    : dataSource === 'sample'
+                      ? 'Sample · Connect'
+                      : 'Connect Claude'}
+              </button>
+            )}
+            <span className="mx-1.5">·</span>
+            {THEMES[theme].shortName}
+          </span>
         </div>
       </div>
     </div>

@@ -1,0 +1,43 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('claudeWidgetDesktop', {
+  isElectron: true,
+  updateTray(payload) {
+    ipcRenderer.send('claude-widget:update-tray', payload);
+  },
+  toggleFlyout() {
+    ipcRenderer.send('claude-widget:toggle-flyout');
+  },
+  openLogger() {
+    ipcRenderer.send('claude-widget:open-logger');
+  },
+  hideFlyout() {
+    ipcRenderer.send('claude-widget:hide-flyout');
+  },
+  showWidgetContextMenu() {
+    ipcRenderer.send('claude-widget:show-widget-menu');
+  },
+  windowAction(action) {
+    ipcRenderer.send('claude-widget:window-action', action);
+  },
+  readLocalLogs() {
+    return ipcRenderer.invoke('claude-widget:read-local-logs');
+  },
+  getAuthStatus() {
+    return ipcRenderer.invoke('claude-widget:get-auth-status');
+  },
+  connectClaudeAccount() {
+    return ipcRenderer.invoke('claude-widget:connect-claude-account');
+  },
+  disconnectClaudeAccount() {
+    return ipcRenderer.invoke('claude-widget:disconnect-claude-account');
+  },
+  fetchAccountUsage() {
+    return ipcRenderer.invoke('claude-widget:fetch-account-usage');
+  },
+  onCommand(callback) {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('claude-widget:command', listener);
+    return () => ipcRenderer.removeListener('claude-widget:command', listener);
+  },
+});
