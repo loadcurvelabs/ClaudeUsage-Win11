@@ -1,0 +1,876 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Palette,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  formatCountdown,
+  formatPercent,
+  formatResetSchedule,
+  formatTokens,
+  PLAN_ORDER,
+  PLANS,
+  THEME_ORDER,
+  THEMES,
+} from '../data/plans';
+import { SyncIntervalMinutes } from '../hooks/useClaudeUsage';
+import {
+  ClaudeModel,
+  ClaudeSurface,
+  DerivedUsageMetrics,
+  PlanId,
+  StatusLevel,
+  ThemeId,
+} from '../types/claude';
+import { ClaudeCodeSpinner } from './ClaudeMark';
+
+interface UsageFlyoutTileProps {
+  metrics: DerivedUsageMetrics;
+  now: number;
+  theme: ThemeId;
+  widgetPosition: 'left' | 'right';
+  syncIntervalMinutes: SyncIntervalMinutes;
+  lastSyncedAt: number;
+  isSyncing: boolean;
+  cooldownRemainingSec: number;
+  nextAutoSyncAt: number | null;
+  onSelectPlan: (planId: PlanId) => void;
+  onSelectTheme: (themeId: ThemeId) => void;
+  onQuickLog: (model: ClaudeModel, surface: ClaudeSurface) => void;
+  onManualSync: () => void;
+  onChangeSyncInterval: (minutes: SyncIntervalMinutes) => void;
+  onOpenLogger: () => void;
+  onClose: () => void;
+}
+
+type BreakdownTab = 'model' | 'surface' | 'daily';
+
+function getBarColorVar(level: StatusLevel): string {
+  if (level === 'critical') return 'var(--cw-critical)';
+  if (level === 'warning') return 'var(--cw-warning)';
+  return 'var(--cw-accent)';
+}
+
+function StatusCaption({ level, label }: { level: StatusLevel; label: string }) {
+  if (level === 'critical') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap"
+        style={{ color: 'var(--cw-critical)' }}
+      >
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+        {label}
+      </span>
+    );
+  }
+  if (level === 'warning') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap"
+        style={{ color: 'var(--cw-warning)' }}
+      >
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--cw-text-muted)] whitespace-nowrap">
+      <CheckCircle2
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color: 'var(--cw-nominal-icon)' }}
+      />
+      {label}
+    </span>
+  );
+}
+
+function formatSyncAgo(now: number, lastSyncedAt: number): string {
+  const sec = Math.max(0, Math.floor((now - lastSyncedAt) / 1000));
+  if (sec < 10) return 'Just synced';
+  if (sec < 60) return `Synced ${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `Synced ${min}m ago`;
+  const hr = Math.floor(min / 60);
+  return `Synced ${hr}h ago`;
+}
+
+export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
+  metrics,
+  now,
+  theme,
+  widgetPosition,
+  syncIntervalMinutes,
+  lastSyncedAt,
+  isSyncing,
+  cooldownRemainingSec,
+  nextAutoSyncAt,
+  onSelectPlan,
+  onSelectTheme,
+  onQuickLog,
+  onManualSync,
+  onChangeSyncInterval,
+  onOpenLogger,
+  onClose,
+}) => {
+  const { plan } = metrics;
+  const [tokenScope, setTokenScope] = useState<'5h' | 'daily' | 'weekly'>('5h');
+  const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('model');
+  const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'sync' | 'theme'>('none');
+
+  // Align active token scope when switching between 5h-gated plans (Pro/Max 5x) and Ultra (Daily/Weekly only)
+  useEffect(() => {
+    if (!plan.hasFiveHourGate && tokenScope === '5h') {
+      setTokenScope('daily');
+    } else if (plan.hasFiveHourGate && tokenScope === 'daily') {
+      setTokenScope('5h');
+    }
+  }, [plan.hasFiveHourGate, tokenScope]);
+
+  // Escape key closes the flyout tile
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
+
+  const activeTokens =
+    plan.hasFiveHourGate && tokenScope === '5h' && metrics.fiveHourTokens
+      ? metrics.fiveHourTokens
+      : !plan.hasFiveHourGate && tokenScope === 'daily'
+        ? metrics.todayTokens
+        : metrics.weeklyTokens;
+
+  const totalTokenDenominator = Math.max(1, activeTokens.totalTokens);
+  const cacheReadShare = (activeTokens.cacheReadTokens / totalTokenDenominator) * 100;
+  const cacheWriteShare = (activeTokens.cacheWriteTokens / totalTokenDenominator) * 100;
+  const inputShare = (activeTokens.inputTokens / totalTokenDenominator) * 100;
+  const outputShare = (activeTokens.outputTokens / totalTokenDenominator) * 100;
+
+  const maxDailyPercent = Math.max(
+    1,
+    ...metrics.dailyHistory.map((d) => d.weeklyQuotaPercent)
+  );
+  const hoveredDay =
+    metrics.dailyHistory.find((d) => d.dateKey === hoveredDayKey) ??
+    metrics.dailyHistory[metrics.dailyHistory.length - 1];
+
+  const fiveHourRemainingMs =
+    metrics.fiveHourResetAt !== null ? Math.max(0, metrics.fiveHourResetAt - now) : 0;
+
+  const nextSyncInMin =
+    nextAutoSyncAt !== null ? Math.max(1, Math.ceil((nextAutoSyncAt - now) / 60_000)) : null;
+
+  const positionClass = widgetPosition === 'right' ? 'right-3' : 'left-3';
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Claude usage details tile"
+      style={{
+        borderRadius: 'var(--cw-radius-tile)',
+        boxShadow: 'var(--cw-shadow-elevated), inset 0 1px 0 var(--cw-inset-highlight)',
+      }}
+      className={`win11-acrylic fixed bottom-[58px] ${positionClass} z-40 w-[412px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] overflow-y-auto border border-[var(--cw-border)] text-[var(--cw-text)] transition-all duration-150 ease-out`}
+    >
+      {/* Section 1: Plan Header, Actions & Inline Plan Switcher */}
+      <div className="px-5 pt-4 pb-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center"
+              style={{
+                borderRadius: 'var(--cw-radius-control)',
+                backgroundColor: 'var(--cw-accent-tint)',
+                color: 'var(--cw-accent-soft)',
+              }}
+            >
+              <ClaudeCodeSpinner active={isSyncing} className="h-[18px] w-[18px]" />
+            </div>
+            <div className="min-w-0">
+              <h2
+                className="truncate text-[15px] font-semibold tracking-tight text-[var(--cw-text)]"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {plan.name}
+              </h2>
+              <p className="mt-0.5 truncate text-[12px] text-[var(--cw-text-muted)]">
+                {plan.priceLabel}
+                <span className="mx-1.5" aria-hidden="true">
+                  ·
+                </span>
+                {plan.capacitySummary}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onManualSync}
+              disabled={isSyncing}
+              title={
+                cooldownRemainingSec > 0
+                  ? `Rate-limit cooldown: ${cooldownRemainingSec}s`
+                  : 'Refresh cached usage snapshot'
+              }
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className={`flex h-8 items-center gap-1.5 px-2 text-[11.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)] ${
+                cooldownRemainingSec > 0
+                  ? 'text-[var(--cw-text-faint)] hover:bg-[var(--cw-hover-bg)]'
+                  : 'text-[var(--cw-text-secondary)] hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)]'
+              }`}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                style={isSyncing ? { color: 'var(--cw-accent-soft)' } : undefined}
+              />
+              {cooldownRemainingSec > 0 ? (
+                <span className="font-mono tabular-nums">{cooldownRemainingSec}s</span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveDrawer((d) => (d === 'theme' ? 'none' : 'theme'))}
+              title="Switch widget theme"
+              aria-expanded={activeDrawer === 'theme'}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className={`flex h-8 w-8 items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)] ${
+                activeDrawer === 'theme'
+                  ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)]'
+                  : 'text-[var(--cw-text-muted)] hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)]'
+              }`}
+            >
+              <Palette className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveDrawer((d) => (d === 'sync' ? 'none' : 'sync'))}
+              title="Rate-limit safe sync settings"
+              aria-expanded={activeDrawer === 'sync'}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className={`flex h-8 w-8 items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)] ${
+                activeDrawer === 'sync'
+                  ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)]'
+                  : 'text-[var(--cw-text-muted)] hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)]'
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Inline Plan Switcher (Pro / Max 5x / Max 20x) */}
+        <div
+          className="mt-3.5 grid grid-cols-3 gap-1 bg-[var(--cw-well-bg)] p-1"
+          style={{ borderRadius: 'var(--cw-radius-control)' }}
+        >
+          {PLAN_ORDER.map((id) => {
+            const p = PLANS[id];
+            const active = id === plan.id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectPlan(id)}
+                style={{ borderRadius: 'calc(var(--cw-radius-control) - 1px)' }}
+                className={`px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)] ${
+                  active
+                    ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                    : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                }`}
+              >
+                {p.shortName}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Theme Selector Drawer (Default + 3 Alternative CSS Themes) */}
+        {activeDrawer === 'theme' && (
+          <div className="mt-3 border-t border-[var(--cw-border-subtle)] pt-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11.5px] font-medium text-[var(--cw-text-secondary)]">
+                Appearance Theme
+              </span>
+              <span className="text-[11px] text-[var(--cw-text-muted)]">
+                {THEMES[theme].name}
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {THEME_ORDER.map((id) => {
+                const t = THEMES[id];
+                const selected = id === theme;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSelectTheme(id)}
+                    style={{ borderRadius: 'var(--cw-radius-control)' }}
+                    className={`flex items-center justify-between gap-2 border px-2.5 py-2 text-left transition-colors ${
+                      selected
+                        ? 'border-[var(--cw-accent)] bg-[var(--cw-active-bg)] text-[var(--cw-text)]'
+                        : 'border-[var(--cw-border-subtle)] bg-[var(--cw-well-bg)] text-[var(--cw-text-secondary)] hover:bg-[var(--cw-hover-bg)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-4 w-4 shrink-0 overflow-hidden rounded-full border border-black/20"
+                        style={{
+                          background: `linear-gradient(135deg, ${t.swatchSurface} 50%, ${t.swatchAccent} 50%)`,
+                        }}
+                      />
+                      <span className="truncate text-[11.5px] font-medium">{t.shortName}</span>
+                    </div>
+                    {selected && (
+                      <Check
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: 'var(--cw-accent-soft)' }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Rate-Limit-Safe Sync Policy Drawer */}
+        {activeDrawer === 'sync' && (
+          <div className="mt-3 border-t border-[var(--cw-border-subtle)] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-medium text-[var(--cw-text-secondary)]">
+                Pull cadence (rate-limit safe)
+              </span>
+              <span className="text-[11px] text-[var(--cw-text-muted)]">60s refresh guard</span>
+            </div>
+            <div
+              className="mt-2 grid grid-cols-4 gap-1 bg-[var(--cw-well-bg)] p-1"
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+            >
+              {([0, 15, 30, 60] as SyncIntervalMinutes[]).map((mins) => {
+                const selected = syncIntervalMinutes === mins;
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => onChangeSyncInterval(mins)}
+                    style={{ borderRadius: 'calc(var(--cw-radius-control) - 1px)' }}
+                    className={`py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${
+                      selected
+                        ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                        : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                    }`}
+                  >
+                    {mins === 0 ? 'Manual' : `${mins}m`}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[var(--cw-text-muted)] leading-relaxed">
+              Opening this tile reads the cached snapshot locally—zero requests are sent until the scheduled interval or manual refresh.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Section 2: Plan-Aware Usage Quotas */}
+      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-4 space-y-4">
+        {/* 5-Hour Rolling Session Window — STRICTLY HIDDEN on Max 20x (Ultra) */}
+        {plan.hasFiveHourGate &&
+          metrics.fiveHourPercent !== null &&
+          metrics.fiveHourStatusLevel &&
+          metrics.fiveHourStatusLabel && (
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[12.5px] font-medium text-[var(--cw-text-secondary)]">
+                  5-Hour Session Window
+                </span>
+                <div className="flex items-baseline gap-2.5">
+                  <StatusCaption
+                    level={metrics.fiveHourStatusLevel}
+                    label={metrics.fiveHourStatusLabel}
+                  />
+                  <span className="font-mono text-[20px] font-semibold leading-none text-[var(--cw-text)] tabular-nums">
+                    {formatPercent(metrics.fiveHourPercent)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)]">
+                <div
+                  className="h-full origin-left transition-transform duration-300 ease-out"
+                  style={{
+                    transform: `scaleX(${Math.min(1, metrics.fiveHourPercent / 100)})`,
+                    backgroundColor: getBarColorVar(metrics.fiveHourStatusLevel),
+                  }}
+                />
+              </div>
+
+              <div className="mt-2 flex items-center justify-between text-[11.5px] text-[var(--cw-text-muted)]">
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                  <Clock className="h-3 w-3 text-[var(--cw-text-faint)]" />
+                  {metrics.fiveHourResetAt !== null
+                    ? `Resets in ${formatCountdown(fiveHourRemainingMs)}`
+                    : 'Window idle · starts on first prompt'}
+                </span>
+                <span className="tabular-nums">
+                  {metrics.fiveHourSessionCount}{' '}
+                  {metrics.fiveHourSessionCount === 1 ? 'session' : 'sessions'}
+                </span>
+              </div>
+            </div>
+          )}
+
+        {/* Weekly Allowance */}
+        <div
+          className={
+            plan.hasFiveHourGate ? 'border-t border-[var(--cw-border-subtle)] pt-3.5' : ''
+          }
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <span className="text-[12.5px] font-medium text-[var(--cw-text-secondary)]">
+                Weekly Allowance
+              </span>
+              {!plan.hasFiveHourGate && (
+                <p className="mt-0.5 text-[11.5px] text-[var(--cw-text-muted)]">
+                  No 5-hour session cap on Max 20x (Ultra)
+                </p>
+              )}
+            </div>
+            <div className="flex items-baseline gap-2.5">
+              <StatusCaption
+                level={metrics.weeklyStatusLevel}
+                label={metrics.weeklyStatusLabel}
+              />
+              <span
+                className={`font-mono font-semibold leading-none text-[var(--cw-text)] tabular-nums ${
+                  plan.hasFiveHourGate ? 'text-[17px]' : 'text-[24px]'
+                }`}
+              >
+                {formatPercent(metrics.weeklyPercent)}
+              </span>
+            </div>
+          </div>
+
+          <div
+            className={`mt-2.5 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)] ${
+              plan.hasFiveHourGate ? 'h-1.5' : 'h-2.5'
+            }`}
+          >
+            <div
+              className="h-full origin-left transition-transform duration-300 ease-out"
+              style={{
+                transform: `scaleX(${Math.min(1, metrics.weeklyPercent / 100)})`,
+                backgroundColor: getBarColorVar(metrics.weeklyStatusLevel),
+              }}
+            />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between text-[11.5px] text-[var(--cw-text-muted)]">
+            <span className="font-mono tabular-nums">
+              Resets {formatResetSchedule(metrics.weeklyResetAt)}
+            </span>
+            <span className="tabular-nums">
+              {metrics.projectedDaysRemaining !== null
+                ? metrics.projectedDaysRemaining >= 7
+                  ? '7+ days runway'
+                  : `~${metrics.projectedDaysRemaining.toFixed(1)}d runway at pace`
+                : 'No burn yet'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 3: Token Usage & Cached Usage */}
+      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[12.5px] font-medium text-[var(--cw-text-secondary)]">
+            Token &amp; Cached Usage
+          </h3>
+          {plan.hasFiveHourGate ? (
+            <div
+              className="flex items-center gap-0.5 bg-[var(--cw-well-bg)] p-0.5"
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setTokenScope('5h')}
+                style={{ borderRadius: 'calc(var(--cw-radius-control) - 2px)' }}
+                className={`px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  tokenScope === '5h'
+                    ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                    : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                }`}
+              >
+                5h Window
+              </button>
+              <button
+                type="button"
+                onClick={() => setTokenScope('weekly')}
+                style={{ borderRadius: 'calc(var(--cw-radius-control) - 2px)' }}
+                className={`px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  tokenScope === 'weekly'
+                    ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                    : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                }`}
+              >
+                Weekly
+              </button>
+            </div>
+          ) : (
+            <div
+              className="flex items-center gap-0.5 bg-[var(--cw-well-bg)] p-0.5"
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setTokenScope('daily')}
+                style={{ borderRadius: 'calc(var(--cw-radius-control) - 2px)' }}
+                className={`px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  tokenScope === 'daily'
+                    ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                    : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                }`}
+              >
+                Daily
+              </button>
+              <button
+                type="button"
+                onClick={() => setTokenScope('weekly')}
+                style={{ borderRadius: 'calc(var(--cw-radius-control) - 2px)' }}
+                className={`px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  tokenScope === 'weekly'
+                    ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                    : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                }`}
+              >
+                Weekly
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Summary headline row */}
+        <div className="mt-3 flex items-baseline justify-between gap-3">
+          <div>
+            <div className="font-mono text-[20px] font-semibold leading-none text-[var(--cw-text)] tabular-nums">
+              {formatTokens(activeTokens.totalTokens)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--cw-text-muted)]">
+              Total tokens processed
+            </div>
+          </div>
+
+          <div className="text-right">
+            <div className="flex items-baseline justify-end gap-1.5">
+              <span
+                className="font-mono text-[16px] font-semibold leading-none tabular-nums"
+                style={{ color: 'var(--cw-cache)' }}
+              >
+                {activeTokens.cacheHitRate.toFixed(1)}%
+              </span>
+              <span
+                className="text-[11.5px] font-medium"
+                style={{ color: 'var(--cw-cache-label)' }}
+              >
+                cache hit
+              </span>
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--cw-text-muted)] tabular-nums">
+              {activeTokens.quotaSavedPercent >= 0.5
+                ? `Saved ~${activeTokens.quotaSavedPercent.toFixed(1)}% plan quota`
+                : 'Prompt cache active'}
+            </div>
+          </div>
+        </div>
+
+        {/* Segmented distribution bar */}
+        <div
+          className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)]"
+          aria-label="Token distribution between cached reads, cache writes, fresh input, and output"
+        >
+          <div
+            className="h-full transition-all duration-300"
+            style={{ width: `${cacheReadShare}%`, backgroundColor: 'var(--cw-cache)' }}
+            title={`Cache Read: ${formatTokens(activeTokens.cacheReadTokens)}`}
+          />
+          <div
+            className="h-full transition-all duration-300"
+            style={{ width: `${cacheWriteShare}%`, backgroundColor: 'var(--cw-accent)' }}
+            title={`Cache Write: ${formatTokens(activeTokens.cacheWriteTokens)}`}
+          />
+          <div
+            className="h-full transition-all duration-300"
+            style={{ width: `${inputShare}%`, backgroundColor: 'var(--cw-input-bar)' }}
+            title={`Fresh Input: ${formatTokens(activeTokens.inputTokens)}`}
+          />
+          <div
+            className="h-full transition-all duration-300"
+            style={{ width: `${outputShare}%`, backgroundColor: 'var(--cw-output-bar)' }}
+            title={`Output: ${formatTokens(activeTokens.outputTokens)}`}
+          />
+        </div>
+
+        {/* 4-column unboxed tabular token metrics */}
+        <div className="mt-3 grid grid-cols-4 gap-2">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] text-[var(--cw-text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: 'var(--cw-cache)' }}
+                aria-hidden="true"
+              />
+              <span>Cache Rd</span>
+            </div>
+            <div className="mt-0.5 font-mono text-[12.5px] font-medium text-[var(--cw-text)] tabular-nums">
+              {formatTokens(activeTokens.cacheReadTokens)}
+            </div>
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] text-[var(--cw-text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: 'var(--cw-accent)' }}
+                aria-hidden="true"
+              />
+              <span>Cache Wr</span>
+            </div>
+            <div className="mt-0.5 font-mono text-[12.5px] font-medium text-[var(--cw-text)] tabular-nums">
+              {formatTokens(activeTokens.cacheWriteTokens)}
+            </div>
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] text-[var(--cw-text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: 'var(--cw-input-bar)' }}
+                aria-hidden="true"
+              />
+              <span>Input</span>
+            </div>
+            <div className="mt-0.5 font-mono text-[12.5px] font-medium text-[var(--cw-text)] tabular-nums">
+              {formatTokens(activeTokens.inputTokens)}
+            </div>
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] text-[var(--cw-text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: 'var(--cw-output-bar)' }}
+                aria-hidden="true"
+              />
+              <span>Output</span>
+            </div>
+            <div className="mt-0.5 font-mono text-[12.5px] font-medium text-[var(--cw-text)] tabular-nums">
+              {formatTokens(activeTokens.outputTokens)}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 4: Breakdown & 7-Day Activity */}
+      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div
+            className="flex items-center gap-0.5 bg-[var(--cw-well-bg)] p-0.5"
+            style={{ borderRadius: 'var(--cw-radius-control)' }}
+          >
+            {(
+              [
+                { id: 'model', label: 'By Model' },
+                { id: 'surface', label: 'By Surface' },
+                { id: 'daily', label: '7-Day Trend' },
+              ] as { id: BreakdownTab; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setBreakdownTab(tab.id)}
+                style={{ borderRadius: 'calc(var(--cw-radius-control) - 2px)' }}
+                className={`px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  breakdownTab === tab.id
+                    ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)] shadow-sm'
+                    : 'text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-[var(--cw-text-faint)] tabular-nums">
+            {metrics.weeklySessionCount} sessions / 7d
+          </span>
+        </div>
+
+        {breakdownTab === 'daily' ? (
+          <div className="mt-3.5">
+            <div className="flex items-baseline justify-between text-[11.5px] text-[var(--cw-text-secondary)]">
+              <span>
+                {hoveredDay.isToday ? 'Today' : hoveredDay.dayLabel}
+                <span className="mx-1.5 text-[var(--cw-text-faint)]">·</span>
+                <span className="font-mono tabular-nums text-[var(--cw-text)]">
+                  {formatPercent(hoveredDay.weeklyQuotaPercent)}
+                </span>{' '}
+                weekly
+              </span>
+              <span className="font-mono text-[11px] text-[var(--cw-text-muted)] tabular-nums">
+                {formatTokens(hoveredDay.totalTokens)} tok ·{' '}
+                {formatTokens(hoveredDay.cacheReadTokens)} cached
+              </span>
+            </div>
+
+            <div className="mt-3 grid h-16 grid-cols-7 items-end gap-2">
+              {metrics.dailyHistory.map((day) => {
+                const heightPct =
+                  day.weeklyQuotaPercent > 0
+                    ? Math.max(12, Math.round((day.weeklyQuotaPercent / maxDailyPercent) * 100))
+                    : 6;
+                const isSelected = hoveredDay.dateKey === day.dateKey;
+                const barFill =
+                  day.weeklyQuotaPercent === 0
+                    ? 'var(--cw-track-bg)'
+                    : isSelected
+                      ? 'var(--cw-accent-soft)'
+                      : day.isToday
+                        ? 'var(--cw-accent)'
+                        : 'var(--cw-bar-muted)';
+                return (
+                  <button
+                    key={day.dateKey}
+                    type="button"
+                    onMouseEnter={() => setHoveredDayKey(day.dateKey)}
+                    onFocus={() => setHoveredDayKey(day.dateKey)}
+                    onClick={() => setHoveredDayKey(day.dateKey)}
+                    className="group flex h-full flex-col items-center justify-end gap-1.5 focus-visible:outline-none"
+                  >
+                    <div className="flex w-full flex-1 items-end">
+                      <div
+                        className="w-full rounded-t-[3px] transition-colors duration-150"
+                        style={{ height: `${heightPct}%`, backgroundColor: barFill }}
+                      />
+                    </div>
+                    <span
+                      className={`text-[10.5px] ${
+                        day.isToday
+                          ? 'font-medium text-[var(--cw-text)]'
+                          : 'text-[var(--cw-text-faint)] group-hover:text-[var(--cw-text-secondary)]'
+                      }`}
+                    >
+                      {day.dayLabel.slice(0, 2)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            {(breakdownTab === 'model' ? metrics.modelBreakdown : metrics.surfaceBreakdown).map(
+              (row) => (
+                <div key={row.key}>
+                  <div className="flex items-baseline justify-between gap-2 text-[12px]">
+                    <span className="font-medium text-[var(--cw-text-secondary)]">
+                      {row.label}
+                    </span>
+                    <div className="flex items-baseline gap-2.5 font-mono tabular-nums">
+                      <span className="text-[11px] text-[var(--cw-text-muted)]">
+                        {formatTokens(row.totalTokens)} tok
+                      </span>
+                      <span className="w-9 text-right text-[12px] text-[var(--cw-text)]">
+                        {Math.round(row.sharePercent)}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)]">
+                    <div
+                      className="h-full origin-left transition-transform duration-200"
+                      style={{
+                        transform: `scaleX(${Math.min(1, row.sharePercent / 100)})`,
+                        backgroundColor: 'var(--cw-bar-muted)',
+                      }}
+                    />
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Section 5: Quick-Log Bar & Sync Status Footer */}
+      <div className="border-t border-[var(--cw-border-subtle)] bg-[var(--cw-chrome-bg)] px-5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onQuickLog('sonnet', 'code')}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+            >
+              <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
+              Code
+            </button>
+            <button
+              type="button"
+              onClick={() => onQuickLog('sonnet', 'desktop')}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+            >
+              <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
+              Sonnet
+            </button>
+            <button
+              type="button"
+              onClick={() => onQuickLog('opus', 'desktop')}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+            >
+              <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
+              Opus
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenLogger();
+              onClose();
+            }}
+            style={{ color: 'var(--cw-accent-soft)' }}
+            className="inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+          >
+            Usage Logger
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--cw-text-faint)]">
+          <span>
+            {formatSyncAgo(now, lastSyncedAt)}
+            <span className="mx-1.5">·</span>
+            {syncIntervalMinutes === 0
+              ? 'Manual pull only'
+              : `Next pull in ${nextSyncInMin}m`}
+          </span>
+          <span>{THEMES[theme].shortName} theme</span>
+        </div>
+      </div>
+    </div>
+  );
+};

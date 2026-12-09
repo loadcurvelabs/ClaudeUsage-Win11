@@ -1,0 +1,296 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+   Theme 1 (Default): Fluent Obsidian — Windows 11 Dark Acrylic + Claude Copper
+   ============================================================================ */
+:root,
+[data-theme="obsidian"] {
+  --cw-canvas: #0e1015;
+  --cw-wallpaper-bg: radial-gradient(ellipse 80% 60% at 65% 42%, rgba(44, 54, 82, 0.55) 0%, rgba(18, 21, 29, 0.92) 55%, #0c0e13 100%);
+  --cw-wallpaper-opacity: 0.9;
+  --cw-wallpaper-filter: none;
+  --cw-wallpaper-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.45), transparent 55%, rgba(0, 0, 0, 0.2));
+
+  --cw-acrylic-bg: rgba(28, 30, 35, 0.87);
+  --cw-mica-bg: rgba(24, 26, 31, 0.93);
+  --cw-taskbar-bg: rgba(20, 22, 26, 0.86);
+  --cw-chrome-bg: rgba(0, 0, 0, 0.24);
+  --cw-thead-bg: #1a1c21;
+  --cw-well-bg: rgba(0, 0, 0, 0.34);
+  --cw-input-bg: #16181d;
+  --cw-shortcut-bg: rgba(29, 31, 37, 0.9);
+  --cw-hover-bg: rgba(255, 255, 255, 0.07);
+  --cw-hover-strong: rgba(255, 255, 255, 0.12);
+  --cw-active-bg: rgba(255, 255, 255, 0.12);
+
+  --cw-border: rgba(255, 255, 255, 0.1);
+  --cw-border-subtle: rgba(255, 255, 255, 0.065);
+  --cw-inset-highlight: rgba(255, 255, 255, 0.08);
+  --cw-track-bg: rgba(255, 255, 255, 0.09);
+  --cw-bar-muted: rgba(255, 255, 255, 0.42);
+  --cw-scroll-thumb: rgba(255, 255, 255, 0.15);
+  --cw-scroll-thumb-hover: rgba(255, 255, 255, 0.26);
+
+  --cw-text: #f3f4f6;
+  --cw-text-secondary: #d4d4d8;
+  --cw-text-muted: #9ca3af;
+  --cw-text-faint: #71717a;
+  --cw-desktop-label: #f3f4f6;
+  --cw-desktop-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+
+  --cw-accent: #d97757;
+  --cw-accent-hover: #e08566;
+  --cw-accent-soft: #e08b68;
+  --cw-accent-tint: rgba(217, 119, 87, 0.16);
+  --cw-accent-fg: #ffffff;
+
+  --cw-cache: #2dd4bf;
+  --cw-cache-label: #5eead4;
+  --cw-input-bar: #38bdf8;
+  --cw-output-bar: #e5e7eb;
+  --cw-warning: #f59e0b;
+  --cw-critical: #ef4444;
+  --cw-nominal-icon: #34d399;
+
+  --cw-radius-tile: 12px;
+  --cw-radius-window: 10px;
+  --cw-radius-control: 6px;
+  --cw-shadow-elevated: 0 24px 60px rgba(0, 0, 0, 0.68);
+  --cw-font-ui: var(--font-sans);
+}
+
+/* ============================================================================
+   Theme 2 (Alt 1): Claude Terminal — Jet Black CLI Console + Sharp Radii
+   ============================================================================ */
+[data-theme="terminal"] {
+  --cw-canvas: #06080a;
+  --cw-wallpaper-bg: radial-gradient(circle at 25% 20%, rgba(232, 155, 84, 0.08) 0%, #07090b 60%);
+  --cw-wallpaper-opacity: 0.28;
+  --cw-wallpaper-filter: grayscale(85%) contrast(125%);
+  --cw-wallpaper-scrim: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.014) 0px, rgba(255, 255, 255, 0.014) 1px, transparent 1px, transparent 4px);
+
+  --cw-acrylic-bg: rgba(11, 13, 16, 0.95);
+  --cw-mica-bg: rgba(10, 12, 15, 0.97);
+  --cw-taskbar-bg: rgba(8, 10, 12, 0.95);
+  --cw-chrome-bg: rgba(255, 255, 255, 0.03);
+  --cw-thead-bg: #0f1216;
+  --cw-well-bg: #07090b;
+  --cw-input-bg: #080a0d;
+  --cw-shortcut-bg: rgba(14, 17, 21, 0.95);
+  --cw-hover-bg: rgba(232, 155, 84, 0.09);
+  --cw-hover-strong: rgba(232, 155, 84, 0.16);
+  --cw-active-bg: rgba(232, 155, 84, 0.18);
+
+  --cw-border: rgba(232, 155, 84, 0.22);
+  --cw-border-subtle: rgba(255, 255, 255, 0.08);
+  --cw-inset-highlight: rgba(232, 155, 84, 0.1);
+  --cw-track-bg: rgba(255, 255, 255, 0.08);
+  --cw-bar-muted: rgba(232, 155, 84, 0.45);
+  --cw-scroll-thumb: rgba(232, 155, 84, 0.22);
+  --cw-scroll-thumb-hover: rgba(232, 155, 84, 0.4);
+
+  --cw-text: #f0f2f5;
+  --cw-text-secondary: #cbd5e1;
+  --cw-text-muted: #8b95a5;
+  --cw-text-faint: #647080;
+  --cw-desktop-label: #f0f2f5;
+  --cw-desktop-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+
+  --cw-accent: #e89b54;
+  --cw-accent-hover: #f0aa68;
+  --cw-accent-soft: #f2b479;
+  --cw-accent-tint: rgba(232, 155, 84, 0.14);
+  --cw-accent-fg: #0b0d10;
+
+  --cw-cache: #34d399;
+  --cw-cache-label: #6ee7b7;
+  --cw-input-bar: #60a5fa;
+  --cw-output-bar: #e2e8f0;
+  --cw-warning: #fbbf24;
+  --cw-critical: #f87171;
+  --cw-nominal-icon: #34d399;
+
+  --cw-radius-tile: 5px;
+  --cw-radius-window: 4px;
+  --cw-radius-control: 3px;
+  --cw-shadow-elevated: 0 20px 56px rgba(0, 0, 0, 0.85);
+  --cw-font-ui: var(--font-mono);
+}
+
+/* ============================================================================
+   Theme 3 (Alt 2): Arctic Mica — Midnight Sapphire Glass + Ice Blue Accent
+   ============================================================================ */
+[data-theme="arctic"] {
+  --cw-canvas: #08101e;
+  --cw-wallpaper-bg: radial-gradient(ellipse 80% 60% at 70% 35%, rgba(30, 74, 138, 0.52) 0%, rgba(10, 20, 38, 0.95) 60%, #060c18 100%);
+  --cw-wallpaper-opacity: 0.78;
+  --cw-wallpaper-filter: hue-rotate(195deg) saturate(130%) brightness(0.95);
+  --cw-wallpaper-scrim: linear-gradient(to top, rgba(6, 14, 28, 0.55), rgba(14, 34, 66, 0.18) 55%, rgba(6, 14, 28, 0.25));
+
+  --cw-acrylic-bg: rgba(15, 26, 46, 0.86);
+  --cw-mica-bg: rgba(13, 22, 40, 0.91);
+  --cw-taskbar-bg: rgba(10, 18, 34, 0.86);
+  --cw-chrome-bg: rgba(6, 12, 24, 0.34);
+  --cw-thead-bg: #0f1b31;
+  --cw-well-bg: rgba(6, 12, 24, 0.44);
+  --cw-input-bg: #0b1426;
+  --cw-shortcut-bg: rgba(15, 27, 49, 0.88);
+  --cw-hover-bg: rgba(125, 211, 252, 0.09);
+  --cw-hover-strong: rgba(125, 211, 252, 0.16);
+  --cw-active-bg: rgba(56, 189, 248, 0.18);
+
+  --cw-border: rgba(148, 197, 255, 0.15);
+  --cw-border-subtle: rgba(148, 197, 255, 0.09);
+  --cw-inset-highlight: rgba(186, 230, 253, 0.12);
+  --cw-track-bg: rgba(148, 197, 255, 0.12);
+  --cw-bar-muted: rgba(148, 197, 255, 0.48);
+  --cw-scroll-thumb: rgba(148, 197, 255, 0.2);
+  --cw-scroll-thumb-hover: rgba(148, 197, 255, 0.35);
+
+  --cw-text: #f0f7ff;
+  --cw-text-secondary: #c7d9ef;
+  --cw-text-muted: #8ea7c7;
+  --cw-text-faint: #6882a6;
+  --cw-desktop-label: #f0f7ff;
+  --cw-desktop-shadow: 0 1px 2px rgba(4, 10, 22, 0.9);
+
+  --cw-accent: #38bdf8;
+  --cw-accent-hover: #56c9fa;
+  --cw-accent-soft: #7dd3fc;
+  --cw-accent-tint: rgba(56, 189, 248, 0.16);
+  --cw-accent-fg: #071324;
+
+  --cw-cache: #2dd4bf;
+  --cw-cache-label: #5eead4;
+  --cw-input-bar: #818cf8;
+  --cw-output-bar: #e0f2fe;
+  --cw-warning: #fbbf24;
+  --cw-critical: #f87171;
+  --cw-nominal-icon: #34d399;
+
+  --cw-radius-tile: 14px;
+  --cw-radius-window: 12px;
+  --cw-radius-control: 7px;
+  --cw-shadow-elevated: 0 24px 64px rgba(3, 9, 22, 0.72);
+  --cw-font-ui: var(--font-sans);
+}
+
+/* ============================================================================
+   Theme 4 (Alt 3): Warm Daylight — Windows 11 Frosted Light Mode + Deep Ink
+   ============================================================================ */
+[data-theme="daylight"] {
+  --cw-canvas: #dce3ee;
+  --cw-wallpaper-bg: radial-gradient(ellipse 85% 70% at 62% 38%, #f4efe8 0%, #dfe6f2 55%, #cfd9ea 100%);
+  --cw-wallpaper-opacity: 0.24;
+  --cw-wallpaper-filter: invert(92%) hue-rotate(180deg) saturate(85%) brightness(1.08);
+  --cw-wallpaper-scrim: linear-gradient(135deg, rgba(250, 248, 245, 0.58) 0%, rgba(226, 234, 245, 0.42) 100%);
+
+  --cw-acrylic-bg: rgba(248, 249, 251, 0.89);
+  --cw-mica-bg: rgba(244, 246, 250, 0.94);
+  --cw-taskbar-bg: rgba(242, 244, 248, 0.88);
+  --cw-chrome-bg: rgba(15, 23, 42, 0.035);
+  --cw-thead-bg: #eef1f6;
+  --cw-well-bg: rgba(15, 23, 42, 0.065);
+  --cw-input-bg: #ffffff;
+  --cw-shortcut-bg: rgba(255, 255, 255, 0.86);
+  --cw-hover-bg: rgba(15, 23, 42, 0.06);
+  --cw-hover-strong: rgba(15, 23, 42, 0.1);
+  --cw-active-bg: #ffffff;
+
+  --cw-border: rgba(15, 23, 42, 0.12);
+  --cw-border-subtle: rgba(15, 23, 42, 0.075);
+  --cw-inset-highlight: rgba(255, 255, 255, 0.85);
+  --cw-track-bg: rgba(15, 23, 42, 0.11);
+  --cw-bar-muted: rgba(15, 23, 42, 0.34);
+  --cw-scroll-thumb: rgba(15, 23, 42, 0.18);
+  --cw-scroll-thumb-hover: rgba(15, 23, 42, 0.32);
+
+  --cw-text: #111827;
+  --cw-text-secondary: #374151;
+  --cw-text-muted: #526074;
+  --cw-text-faint: #6b7280;
+  --cw-desktop-label: #111827;
+  --cw-desktop-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+
+  --cw-accent: #c25e3e;
+  --cw-accent-hover: #ae5133;
+  --cw-accent-soft: #b85334;
+  --cw-accent-tint: rgba(194, 94, 62, 0.13);
+  --cw-accent-fg: #ffffff;
+
+  --cw-cache: #0d9488;
+  --cw-cache-label: #0f766e;
+  --cw-input-bar: #0284c7;
+  --cw-output-bar: #475569;
+  --cw-warning: #d97706;
+  --cw-critical: #dc2626;
+  --cw-nominal-icon: #059669;
+
+  --cw-radius-tile: 12px;
+  --cw-radius-window: 10px;
+  --cw-radius-control: 6px;
+  --cw-shadow-elevated: 0 22px 54px rgba(15, 23, 42, 0.18);
+  --cw-font-ui: var(--font-sans);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--cw-canvas);
+    color: var(--cw-text);
+    font-family: var(--cw-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--cw-scroll-thumb);
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--cw-scroll-thumb-hover);
+  }
+}
+
+.win11-acrylic {
+  background: var(--cw-acrylic-bg);
+  backdrop-filter: blur(36px) saturate(165%);
+  -webkit-backdrop-filter: blur(36px) saturate(165%);
+}
+
+.win11-mica {
+  background: var(--cw-mica-bg);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+}
+
+.win11-taskbar {
+  background: var(--cw-taskbar-bg);
+  backdrop-filter: blur(32px) saturate(160%);
+  -webkit-backdrop-filter: blur(32px) saturate(160%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
