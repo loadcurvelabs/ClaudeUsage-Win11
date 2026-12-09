@@ -22,8 +22,8 @@ npm run desktop:build
 ```
 
 When the build finishes, open the **`release/`** folder inside your project:
-- **`Claude Usage Widget-1.0.0-nsis.exe`** — Standard one-click Windows 11 installer (adds Start Menu & optional Startup launch).
-- **`Claude Usage Widget-1.0.0-portable.exe`** — Standalone portable `.exe` you can run immediately with no install.
+- **`Claude Usage Widget-Setup-1.1.0.exe`** — Standard one-click Windows 11 installer (adds Start Menu & optional Startup launch).
+- **`Claude Usage Widget-Portable-1.1.0.exe`** — Standalone portable `.exe` you can run immediately with no install.
 
 ## Run Locally in Desktop Mode (Without Packaging)
 
@@ -31,7 +31,8 @@ When the build finishes, open the **`release/`** folder inside your project:
 npm run desktop:dev
 ```
 
-## Native Windows 11 Tray Features Included
-- **Live System Tray Icon & Tooltip**: Shows your live usage percentage directly on the Windows 11 taskbar tray icon and displays your active plan, percentage, and 5-hour (or Daily for Max 20x Ultra) token usage on hover.
-- **Click to Toggle Flyout**: Left-clicking the tray icon opens the frameless Fluent usage tile anchored right above your Windows 11 taskbar; clicking outside hides it automatically.
-- **Right-Click Tray Menu**: Switch plans (`Pro`, `Max 5x`, `Max 20x / Ultra`), trigger a rate-limit-safe refresh, open the Usage Logger window, or toggle **Launch at Windows Startup**.
+## Native Windows 11 Desktop Features Included
+- **Docked Taskbar Widget & Live Tray Icon**: Displays your live usage percentage and 5-hour (or Daily for Max 20x Ultra) token usage directly on the Windows 11 taskbar and system tray.
+- **100% Local Claude Account Sync**: Authorize directly with `claude.ai` inside the desktop app (or auto-sync with your local Claude Code OAuth session & `.claude` logs) for exact server percentages and local-time reset timers.
+- **Click to Toggle Flyout**: Left-clicking the taskbar widget or tray icon opens the frameless Fluent usage tile anchored right above your Windows 11 taskbar; clicking outside hides it automatically.
+- **Right-Click Menu**: Switch plans (`Pro`, `Max 5x`, `Max 20x / Ultra`), connect your Claude account, move the widget left/right, trigger a rate-limit-safe refresh, open the Usage Logger window, or toggle **Launch at Windows Startup**.
