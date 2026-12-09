@@ -73,20 +73,23 @@ function readLocalClaudeCodeLogs() {
     collectRecentJsonlFiles(root, cutoffMs, files);
   }
 
-  // Group deduplicated message turns per session file into clean UsageSession records
-  const sessions = [];
+  // Deduplicate streaming/forked assistant turns globally by message.id across all files
+  const globalTurns = new Map();
+  let fallbackIndex = 0;
 
   for (const filePath of files) {
     let raw;
+    let fileMtime = Date.now();
     try {
       raw = fs.readFileSync(filePath, 'utf8');
+      fileMtime = fs.statSync(filePath).mtimeMs;
     } catch {
       continue;
     }
 
+    const projectFolder = path.basename(path.dirname(filePath)) || 'Claude Code';
+    const sessionBase = path.basename(filePath, '.jsonl').slice(0, 8);
     const lines = raw.split(/\r?\n/);
-    const turnsByMsgId = new Map();
-    let fallbackIndex = 0;
 
     for (const line of lines) {
       if (!line || line[0] !== '{') continue;
@@ -108,14 +111,16 @@ function readLocalClaudeCodeLogs() {
       if (inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens <= 0) continue;
 
       const ts = obj.timestamp ? Date.parse(obj.timestamp) : NaN;
-      const timestamp = Number.isFinite(ts) ? ts : fs.statSync(filePath).mtimeMs;
+      const timestamp = Number.isFinite(ts) ? ts : fileMtime;
       if (timestamp < cutoffMs) continue;
 
-      const msgKey = msg.id || obj.requestId || `line-${fallbackIndex++}`;
-      const existing = turnsByMsgId.get(msgKey);
+      const msgKey = msg.id || obj.requestId || `${sessionBase}-line-${fallbackIndex++}`;
+      const existing = globalTurns.get(msgKey);
       // Keep the latest / highest output_tokens snapshot for streaming chunks of the same message
       if (!existing || outputTokens >= existing.outputTokens) {
-        turnsByMsgId.set(msgKey, {
+        globalTurns.set(msgKey, {
+          sessionBase,
+          projectFolder,
           timestamp,
           model: mapModelName(msg.model || obj.model),
           inputTokens,
@@ -125,46 +130,45 @@ function readLocalClaudeCodeLogs() {
         });
       }
     }
-
-    if (turnsByMsgId.size === 0) continue;
-
-    // Roll up turns per model within each JSONL session file
-    const byModel = new Map();
-    for (const turn of turnsByMsgId.values()) {
-      const prev = byModel.get(turn.model) || {
-        timestamp: turn.timestamp,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        turns: 0,
-      };
-      prev.timestamp = Math.max(prev.timestamp, turn.timestamp);
-      prev.inputTokens += turn.inputTokens;
-      prev.outputTokens += turn.outputTokens;
-      prev.cacheReadTokens += turn.cacheReadTokens;
-      prev.cacheWriteTokens += turn.cacheWriteTokens;
-      prev.turns += 1;
-      byModel.set(turn.model, prev);
-    }
-
-    const projectFolder = path.basename(path.dirname(filePath)) || 'Claude Code';
-    const sessionBase = path.basename(filePath, '.jsonl').slice(0, 8);
-
-    for (const [model, agg] of byModel.entries()) {
-      sessions.push({
-        id: `local-${sessionBase}-${model}`,
-        timestamp: agg.timestamp,
-        model,
-        surface: 'code',
-        inputTokens: agg.inputTokens,
-        outputTokens: agg.outputTokens,
-        cacheReadTokens: agg.cacheReadTokens,
-        cacheWriteTokens: agg.cacheWriteTokens,
-        note: `${projectFolder.replace(/^-+/, '').slice(0, 36)} (${agg.turns} ${agg.turns === 1 ? 'turn' : 'turns'})`,
-      });
-    }
   }
+
+  // Bucket deduplicated turns by (session file + model + 1-hour window) so multi-day
+  // resumed sessions split accurately across Daily, 5-Hour, and 7-Day Trend windows.
+  const buckets = new Map();
+  for (const turn of globalTurns.values()) {
+    const hourBucket = Math.floor(turn.timestamp / 3_600_000);
+    const bucketKey = `${turn.sessionBase}::${turn.model}::${hourBucket}`;
+    const prev = buckets.get(bucketKey) || {
+      id: `local-${turn.sessionBase}-${turn.model}-${hourBucket}`,
+      projectFolder: turn.projectFolder,
+      model: turn.model,
+      timestamp: turn.timestamp,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      turns: 0,
+    };
+    prev.timestamp = Math.max(prev.timestamp, turn.timestamp);
+    prev.inputTokens += turn.inputTokens;
+    prev.outputTokens += turn.outputTokens;
+    prev.cacheReadTokens += turn.cacheReadTokens;
+    prev.cacheWriteTokens += turn.cacheWriteTokens;
+    prev.turns += 1;
+    buckets.set(bucketKey, prev);
+  }
+
+  const sessions = Array.from(buckets.values()).map((agg) => ({
+    id: agg.id,
+    timestamp: agg.timestamp,
+    model: agg.model,
+    surface: 'code',
+    inputTokens: agg.inputTokens,
+    outputTokens: agg.outputTokens,
+    cacheReadTokens: agg.cacheReadTokens,
+    cacheWriteTokens: agg.cacheWriteTokens,
+    note: `${agg.projectFolder.replace(/^-+/, '').slice(0, 36)} (${agg.turns} ${agg.turns === 1 ? 'turn' : 'turns'})`,
+  }));
 
   sessions.sort((a, b) => b.timestamp - a.timestamp);
   return {
@@ -637,21 +641,29 @@ function positionFlyoutNearAnchor() {
 
   const display = screen.getPrimaryDisplay();
   const { workArea } = display;
+  const targetHeight = Math.min(728, Math.max(580, workArea.height - 16));
   const winBounds = flyoutWindow.getBounds();
+  if (winBounds.height !== targetHeight) {
+    flyoutWindow.setSize(winBounds.width, targetHeight, false);
+  }
+  const finalBounds = flyoutWindow.getBounds();
 
   let x = workArea.x + 12;
   if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
     const wb = widgetWindow.getBounds();
-    x = lastTrayState.widgetPosition === 'right' ? wb.x + wb.width - winBounds.width : wb.x;
+    x = lastTrayState.widgetPosition === 'right' ? wb.x + wb.width - finalBounds.width : wb.x;
   } else if (tray) {
     const tb = tray.getBounds();
     if (tb && tb.width > 0) {
-      x = Math.round(tb.x + tb.width / 2 - winBounds.width / 2);
+      x = Math.round(tb.x + tb.width / 2 - finalBounds.width / 2);
     }
   }
 
-  x = Math.max(workArea.x + 12, Math.min(x, workArea.x + workArea.width - winBounds.width - 12));
-  const y = workArea.y + workArea.height - winBounds.height - 8;
+  x = Math.max(
+    workArea.x + 12,
+    Math.min(x, workArea.x + workArea.width - finalBounds.width - 12)
+  );
+  const y = workArea.y + workArea.height - finalBounds.height - 8;
   flyoutWindow.setPosition(x, y, false);
 }
 
@@ -708,7 +720,7 @@ function createTaskbarWidgetWindow() {
 function createFlyoutWindow() {
   flyoutWindow = new BrowserWindow({
     width: 424,
-    height: 676,
+    height: 728,
     show: false,
     frame: false,
     transparent: true,

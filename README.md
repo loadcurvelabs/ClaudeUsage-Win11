@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.1.0-cc785c)
+![Version](https://img.shields.io/badge/version-1.1.1-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
 
@@ -51,8 +51,8 @@ When finished, open the **`release/`** folder:
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-1.1.0.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-1.1.0.exe` | Standalone portable executable—run directly with no installation |
+| `Claude Usage Widget-Setup-1.1.1.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Claude Usage Widget-Portable-1.1.1.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 
@@ -110,10 +110,32 @@ When finished, open the **`release/`** folder:
 ```powershell
 git init
 git add .
-git commit -m "Initial commit: Claude Usage Windows 11 Taskbar Widget v1.1.0"
+git commit -m "Release v1.1.1: Claude Usage Windows 11 Taskbar Widget"
 git branch -M main
 git remote add origin https://github.com/<your-username>/<your-private-repo>.git
 git push -u origin main
 ```
 
 > `node_modules/`, `dist/`, and `release/` are excluded via `.gitignore` so large binaries are never pushed to Git.
+
+---
+
+## Revision History
+
+### `v1.1.1` — 2026-12-09
+- Upgraded local `.jsonl` log parser with **global cross-file `message.id` deduplication** and **1-hour session bucketing** so multi-day resumed Claude Code chats divide accurately across `Daily`, `5h Window`, and `7-Day Trend`.
+- Replaced speculative `>100%` quota-savings estimate with exact **non-cached token** telemetry alongside cache hit rate.
+- Adjusted Electron flyout window sizing (clamped to display work area) and section padding so the quick-log bar and sync status footer display without clipping.
+- Shortened plan subtitle copy (`No 5h cap · Weekly`) so the flyout header never truncates with ellipsis.
+
+### `v1.1.0` — 2026-12-09
+- Added **100% local Claude Account Authorization** (`Connect Claude Account` via sandboxed Electron `claude.ai` sign-in window + automatic local Claude Code OAuth detection) for exact server percentages and local-time reset timers.
+- Added local disk reader for `%USERPROFILE%\.claude\projects\**\*.jsonl` session logs (zero API calls) and clean `0%` desktop startup instead of seeded demo data.
+- Added **Manual GUI % Calibration** drawer and logger controls to anchor usage to your exact Claude app percentage.
+- Added always-visible docked Windows 11 taskbar widget bar (`left`/`right` placement) alongside the live HiDPI system tray icon.
+- Updated model catalog to **Claude Fable 5.2**, **Claude Opus 5.5**, **Claude Sonnet 5.5**, and **Claude Haiku 5.5** and switched all clocks, daily rollups, and reset schedules to strict OS local time.
+- Added active version readout (`v1.1.0`) to the Windows system tray context menu and automatic docs version sync on desktop builds.
+
+### `v1.0.0` — 2026-12-09
+- Initial Windows 11 taskbar widget, Fluent acrylic flyout tile, and Usage Logger window supporting **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** (no 5-hour session cap on Ultra).
+- Added token & prompt-cache telemetry, rate-limit-safe sync intervals (`Manual`, `15m`, `30m`, `60m`) with `60s` manual refresh cooldown, stepped Claude Code CLI refresh spinner, 4 CSS themes, and Electron Windows `.exe` packaging.

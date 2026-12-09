@@ -1,7 +1,32 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
 
 const mode = process.argv[2];
+
+function syncDocsVersion() {
+  const root = process.cwd();
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const version = pkg.version || '1.0.0';
+
+  const docFiles = ['README.md', 'WINDOWS_BUILD.md'];
+  for (const relPath of docFiles) {
+    const filePath = path.join(root, relPath);
+    if (!fs.existsSync(filePath)) continue;
+    const original = fs.readFileSync(filePath, 'utf8');
+    const updated = original
+      .replace(/version-\d+\.\d+\.\d+-cc785c/g, `version-${version}-cc785c`)
+      .replace(/Claude Usage Widget-Setup-\d+\.\d+\.\d+\.exe/g, `Claude Usage Widget-Setup-${version}.exe`)
+      .replace(/Claude Usage Widget-Portable-\d+\.\d+\.\d+\.exe/g, `Claude Usage Widget-Portable-${version}.exe`);
+    if (updated !== original) {
+      fs.writeFileSync(filePath, updated, 'utf8');
+      console.log(`Synced ${relPath} to v${version}`);
+    }
+  }
+
+  return version;
+}
 
 function run(commandLine, env = {}) {
   return new Promise((resolve, reject) => {
@@ -19,6 +44,8 @@ function run(commandLine, env = {}) {
 
 async function main() {
   if (mode === 'build') {
+    const version = syncDocsVersion();
+    console.log(`Building Claude Usage Widget v${version}...`);
     await run('npx vite build', { ELECTRON_BUILD: 'true' });
     await run('npx electron-builder --win');
     return;

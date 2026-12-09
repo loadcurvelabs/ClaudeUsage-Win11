@@ -643,7 +643,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
       </div>
 
       {/* Section 2: Plan-Aware Usage Quotas */}
-      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-4 space-y-4">
+      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-3.5 space-y-3.5">
         {/* 5-Hour Rolling Session Window — STRICTLY HIDDEN on Max 20x (Ultra) */}
         {plan.hasFiveHourGate &&
           metrics.fiveHourPercent !== null &&
@@ -752,7 +752,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
       </div>
 
       {/* Section 3: Token Usage & Cached Usage */}
-      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-4">
+      <div className="border-t border-[var(--cw-border-subtle)] px-5 py-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[12.5px] font-medium text-[var(--cw-text-secondary)]">
             Token &amp; Cached Usage
@@ -846,10 +846,14 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 cache hit
               </span>
             </div>
-            <div className="mt-1 text-[11px] text-[var(--cw-text-muted)] tabular-nums">
-              {activeTokens.quotaSavedPercent >= 0.5
-                ? `Saved ~${activeTokens.quotaSavedPercent.toFixed(1)}% plan quota`
-                : 'Prompt cache active'}
+            <div className="mt-1 text-[11px] text-[var(--cw-text-muted)] font-mono tabular-nums">
+              {activeTokens.cacheReadTokens > 0
+                ? `${formatTokens(
+                    activeTokens.inputTokens +
+                      activeTokens.outputTokens +
+                      activeTokens.cacheWriteTokens
+                  )} non-cached`
+                : 'Prompt cache ready'}
             </div>
           </div>
         </div>
