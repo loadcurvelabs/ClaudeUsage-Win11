@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.1.1-cc785c)
+![Version](https://img.shields.io/badge/version-1.1.2-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
 
@@ -51,8 +51,8 @@ When finished, open the **`release/`** folder:
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-1.1.1.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-1.1.1.exe` | Standalone portable executable—run directly with no installation |
+| `Claude Usage Widget-Setup-1.1.2.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Claude Usage Widget-Portable-1.1.2.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 
@@ -110,7 +110,7 @@ When finished, open the **`release/`** folder:
 ```powershell
 git init
 git add .
-git commit -m "Release v1.1.1: Claude Usage Windows 11 Taskbar Widget"
+git commit -m "Release v1.1.2: Claude Usage Windows 11 Taskbar Widget"
 git branch -M main
 git remote add origin https://github.com/<your-username>/<your-private-repo>.git
 git push -u origin main
@@ -121,6 +121,10 @@ git push -u origin main
 ---
 
 ## Revision History
+
+### `v1.1.2` — 2026-12-09
+- Fixed Windows 11 taskbar z-order glitch where clicking directly on the taskbar while the flyout was open briefly hid the docked taskbar widget for ~2 seconds; widget now re-asserts top z-order immediately on blur/hide and polls at `300ms`.
+- Added blur-hide toggle debounce (`200ms`) so clicking the taskbar widget while the flyout is open cleanly closes the tile without bouncing open again.
 
 ### `v1.1.1` — 2026-12-09
 - Upgraded local `.jsonl` log parser with **global cross-file `message.id` deduplication** and **1-hour session bucketing** so multi-day resumed Claude Code chats divide accurately across `Daily`, `5h Window`, and `7-Day Trend`.

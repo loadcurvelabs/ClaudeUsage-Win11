@@ -667,6 +667,23 @@ function positionFlyoutNearAnchor() {
   flyoutWindow.setPosition(x, y, false);
 }
 
+let lastFlyoutBlurHideAt = 0;
+
+function reassertTaskbarWidgetOnTop(withFollowUps = false) {
+  if (!widgetWindow || widgetWindow.isDestroyed() || !taskbarWidgetVisible) return;
+  const lift = () => {
+    if (!widgetWindow || widgetWindow.isDestroyed() || !taskbarWidgetVisible) return;
+    widgetWindow.setAlwaysOnTop(true, 'screen-saver');
+    widgetWindow.moveTop();
+  };
+  lift();
+  if (withFollowUps) {
+    // Beat Windows 11 Shell_TrayWnd focus/raise pass immediately after taskbar clicks
+    setTimeout(lift, 30);
+    setTimeout(lift, 110);
+  }
+}
+
 function createTaskbarWidgetWindow() {
   widgetWindow = new BrowserWindow({
     width: 224,
@@ -698,23 +715,23 @@ function createTaskbarWidgetWindow() {
     positionTaskbarWidget();
     if (taskbarWidgetVisible) {
       widgetWindow.showInactive();
-      widgetWindow.setAlwaysOnTop(true, 'screen-saver');
+      reassertTaskbarWidgetOnTop(false);
     }
+  });
+
+  widgetWindow.on('blur', () => {
+    reassertTaskbarWidgetOnTop(true);
   });
 
   widgetWindow.on('closed', () => {
     widgetWindow = null;
   });
 
-  // Re-assert taskbar overlay z-order periodically so clicking the taskbar doesn't cover it
+  // Re-assert taskbar overlay z-order frequently so clicking the taskbar never hides it
   if (keepOnTopTimer) clearInterval(keepOnTopTimer);
   keepOnTopTimer = setInterval(() => {
-    if (widgetWindow && !widgetWindow.isDestroyed() && taskbarWidgetVisible) {
-      if (!flyoutWindow || !flyoutWindow.isVisible()) {
-        widgetWindow.setAlwaysOnTop(true, 'screen-saver');
-      }
-    }
-  }, 2500);
+    reassertTaskbarWidgetOnTop(false);
+  }, 300);
 }
 
 function createFlyoutWindow() {
@@ -739,11 +756,17 @@ function createFlyoutWindow() {
   flyoutWindow.setAlwaysOnTop(true, 'pop-up-menu');
   flyoutWindow.loadURL(getPageUrl('tray'));
 
-  // Dismiss smoothly when clicking outside onto the desktop or another app
+  // Dismiss smoothly when clicking outside onto the desktop, taskbar, or another app
   flyoutWindow.on('blur', () => {
     if (flyoutWindow && !flyoutWindow.webContents.isDevToolsOpened()) {
+      lastFlyoutBlurHideAt = Date.now();
       flyoutWindow.hide();
     }
+    reassertTaskbarWidgetOnTop(true);
+  });
+
+  flyoutWindow.on('hide', () => {
+    reassertTaskbarWidgetOnTop(true);
   });
 
   flyoutWindow.on('closed', () => {
@@ -788,11 +811,18 @@ function toggleFlyout() {
   }
   if (flyoutWindow.isVisible()) {
     flyoutWindow.hide();
-  } else {
-    positionFlyoutNearAnchor();
-    flyoutWindow.show();
-    flyoutWindow.focus();
+    reassertTaskbarWidgetOnTop(true);
+    return;
   }
+  // Ignore immediate click-through right after blur hid the flyout when clicking the widget to close it
+  if (Date.now() - lastFlyoutBlurHideAt < 200) {
+    reassertTaskbarWidgetOnTop(true);
+    return;
+  }
+  positionFlyoutNearAnchor();
+  reassertTaskbarWidgetOnTop(false);
+  flyoutWindow.show();
+  flyoutWindow.focus();
 }
 
 function broadcastCommand(command, payload) {

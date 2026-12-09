@@ -22,8 +22,8 @@ npm run desktop:build
 ```
 
 When the build finishes, open the **`release/`** folder inside your project:
-- **`Claude Usage Widget-Setup-1.1.1.exe`** — Standard one-click Windows 11 installer (adds Start Menu & optional Startup launch).
-- **`Claude Usage Widget-Portable-1.1.1.exe`** — Standalone portable `.exe` you can run immediately with no install.
+- **`Claude Usage Widget-Setup-1.1.2.exe`** — Standard one-click Windows 11 installer (adds Start Menu & optional Startup launch).
+- **`Claude Usage Widget-Portable-1.1.2.exe`** — Standalone portable `.exe` you can run immediately with no install.
 
 ## Run Locally in Desktop Mode (Without Packaging)
 
