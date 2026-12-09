@@ -2,9 +2,27 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.1.2-cc785c)
+![Version](https://img.shields.io/badge/version-1.1.3-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
+![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
+
+---
+
+## About
+
+**Claude Usage Widget** is a lightweight, native Windows 11 taskbar widget and Fluent flyout built for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
+
+---
+
+## Privacy Statement
+
+**No tracking. No data harvesting. 100% local to you.**
+
+- **Zero Telemetry & Zero Analytics**: This application contains no analytics SDKs, crash reporters, tracking pixels, advertising identifiers, or background usage collection.
+- **Zero Data Harvesting**: Your prompts, session logs, token totals, subscription details, and account credentials are never collected, logged externally, or transmitted to any developer or third-party server.
+- **100% Local Execution & Storage**: All preferences, cached snapshots, and local `.claude` JSONL log reads run strictly on your own Windows 11 PC.
+- **Direct Anthropic Communication Only**: If you choose to authorize your Claude account inside the desktop app, your login session is stored inside Electron's local persistent OS partition on your machine and communicates directly only with `claude.ai` and `api.anthropic.com`. You can clear this local session at any time by clicking **Disconnect**.
 
 ---
 
@@ -51,8 +69,8 @@ When finished, open the **`release/`** folder:
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-1.1.2.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-1.1.2.exe` | Standalone portable executable—run directly with no installation |
+| `Claude Usage Widget-Setup-1.1.3.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Claude Usage Widget-Portable-1.1.3.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 
@@ -110,7 +128,7 @@ When finished, open the **`release/`** folder:
 ```powershell
 git init
 git add .
-git commit -m "Release v1.1.2: Claude Usage Windows 11 Taskbar Widget"
+git commit -m "Release v1.1.3: Claude Usage Windows 11 Taskbar Widget"
 git branch -M main
 git remote add origin https://github.com/<your-username>/<your-private-repo>.git
 git push -u origin main
@@ -121,6 +139,11 @@ git push -u origin main
 ---
 
 ## Revision History
+
+### `v1.1.3` — 2026-12-09
+- Added **About & Privacy** panel inside the flyout tile, Usage Logger sidebar, and Windows system tray right-click menu stating the exact build version and strict **no tracking, no data harvesting, 100% local** privacy guarantee.
+- Added dedicated **About** and **Privacy Statement** sections to `README.md`.
+- Wired automatic build version injection (`__APP_VERSION__`) from `package.json` into the UI.
 
 ### `v1.1.2` — 2026-12-09
 - Fixed Windows 11 taskbar z-order glitch where clicking directly on the taskbar while the flyout was open briefly hid the docked taskbar widget for ~2 seconds; widget now re-asserts top z-order immediately on blur/hide and polls at `300ms`.

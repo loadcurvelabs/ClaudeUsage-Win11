@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Link2,
+  Lock,
   LogOut,
   Palette,
   Plus,
@@ -65,6 +66,7 @@ interface UsageFlyoutTileProps {
   onChangeSyncInterval: (minutes: SyncIntervalMinutes) => void;
   onOpenLogger: () => void;
   onClose: () => void;
+  openAboutKey?: number;
   standalone?: boolean;
 }
 
@@ -145,13 +147,22 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
   onChangeSyncInterval,
   onOpenLogger,
   onClose,
+  openAboutKey = 0,
   standalone = false,
 }) => {
   const { plan } = metrics;
   const [tokenScope, setTokenScope] = useState<'5h' | 'daily' | 'weekly'>('5h');
   const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('model');
   const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
-  const [activeDrawer, setActiveDrawer] = useState<'none' | 'sync' | 'theme' | 'calibrate'>('none');
+  const [activeDrawer, setActiveDrawer] = useState<
+    'none' | 'sync' | 'theme' | 'calibrate' | 'about'
+  >('none');
+
+  useEffect(() => {
+    if (openAboutKey > 0) {
+      setActiveDrawer('about');
+    }
+  }, [openAboutKey]);
   const [calWeeklyInput, setCalWeeklyInput] = useState<string>('');
   const [calFiveHourInput, setCalFiveHourInput] = useState<string>('');
 
@@ -638,6 +649,40 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             <p className="mt-1.5 text-[11px] text-[var(--cw-text-muted)] leading-relaxed">
               Opening this tile reads the cached snapshot locally—zero requests are sent until the scheduled interval or manual refresh.
             </p>
+          </div>
+        )}
+
+        {/* About & Privacy Statement Drawer */}
+        {activeDrawer === 'about' && (
+          <div className="mt-3 border-t border-[var(--cw-border-subtle)] pt-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--cw-text)]">
+                <Lock
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: 'var(--cw-nominal-icon)' }}
+                />
+                About &amp; Privacy
+              </span>
+              <span className="font-mono text-[11px] text-[var(--cw-text-muted)] tabular-nums">
+                v{__APP_VERSION__}
+              </span>
+            </div>
+
+            <p className="text-[11px] text-[var(--cw-text-secondary)] leading-relaxed">
+              Native Windows 11 taskbar widget for tracking Claude Pro, Max 5x, and Max 20x (Ultra) usage and prompt-cache telemetry.
+            </p>
+
+            <div className="border-t border-[var(--cw-border-subtle)] pt-2 space-y-1.5 text-[11px] text-[var(--cw-text-muted)] leading-relaxed">
+              <p>
+                <span className="font-medium text-[var(--cw-text)]">100% local to your PC:</span>{' '}
+                No tracking, no analytics, no telemetry, and no data harvesting of any kind.
+              </p>
+              <p>
+                <span className="font-medium text-[var(--cw-text)]">Zero third-party servers:</span>{' '}
+                Your credentials, session cookies, and local{' '}
+                <span className="font-mono text-[10.5px]">.claude</span> logs never leave your device. Authorized sync requests talk directly to Anthropic only.
+              </p>
+            </div>
           </div>
         )}
       </div>
@@ -1150,7 +1195,15 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
               </button>
             )}
             <span className="mx-1.5">·</span>
-            {THEMES[theme].shortName}
+            <button
+              type="button"
+              onClick={() => setActiveDrawer((d) => (d === 'about' ? 'none' : 'about'))}
+              className={`transition-colors hover:text-[var(--cw-text)] ${
+                activeDrawer === 'about' ? 'font-medium text-[var(--cw-text)]' : ''
+              }`}
+            >
+              About &amp; Privacy
+            </button>
           </span>
         </div>
       </div>

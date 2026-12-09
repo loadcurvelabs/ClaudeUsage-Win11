@@ -44,7 +44,8 @@ export interface DesktopCommand {
     | 'manual-sync'
     | 'set-widget-position'
     | 'account-connected'
-    | 'account-disconnected';
+    | 'account-disconnected'
+    | 'open-about';
   payload?: unknown;
 }
 
@@ -65,6 +66,7 @@ export interface ClaudeWidgetDesktopAPI {
 }
 
 declare global {
+  const __APP_VERSION__: string;
   interface Window {
     claudeWidgetDesktop?: ClaudeWidgetDesktopAPI;
   }

@@ -3,6 +3,7 @@ import {
   Check,
   FolderSync,
   Link2,
+  Lock,
   LogOut,
   Maximize2,
   Minimize2,
@@ -889,6 +890,28 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* About & Privacy Statement */}
+          <div className="mt-5 border-t border-[var(--cw-border-subtle)] pt-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--cw-text)]"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                <Lock className="h-3.5 w-3.5" style={{ color: 'var(--cw-nominal-icon)' }} />
+                About &amp; Privacy
+              </h2>
+              <span className="font-mono text-[11px] text-[var(--cw-text-muted)] tabular-nums">
+                v{__APP_VERSION__}
+              </span>
+            </div>
+            <p className="text-[11.5px] text-[var(--cw-text-muted)] leading-relaxed">
+              <span className="font-medium text-[var(--cw-text)]">
+                No tracking. No data harvesting. 100% local to you.
+              </span>{' '}
+              Zero analytics, telemetry, or third-party servers. All logs, settings, and Claude sign-in sessions stay exclusively on your Windows PC and communicate directly with Anthropic only when you authorize sync.
+            </p>
           </div>
         </aside>
 

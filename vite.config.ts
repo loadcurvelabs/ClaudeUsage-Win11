@@ -5,8 +5,12 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
   return {
     base: process.env.ELECTRON_BUILD === 'true' ? './' : '/',
+    define: {
+      __APP_VERSION__: JSON.stringify(pkg.version || '1.1.3'),
+    },
     plugins: [
       react(),
       tailwindcss(),

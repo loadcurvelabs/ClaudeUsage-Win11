@@ -928,6 +928,19 @@ function buildAppMenu() {
     },
     { type: 'separator' },
     {
+      label: 'About & Privacy (100% Local)',
+      click: () => {
+        if (!flyoutWindow || flyoutWindow.isDestroyed()) {
+          createFlyoutWindow();
+        }
+        positionFlyoutNearAnchor();
+        reassertTaskbarWidgetOnTop(false);
+        flyoutWindow.show();
+        flyoutWindow.focus();
+        broadcastCommand('open-about');
+      },
+    },
+    {
       label: 'Quit Claude Usage Widget',
       click: () => {
         if (keepOnTopTimer) clearInterval(keepOnTopTimer);

@@ -64,6 +64,7 @@ export default function App() {
   const [isLoggerMaximized, setIsLoggerMaximized] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [wallpaperFailed, setWallpaperFailed] = useState(false);
+  const [openAboutKey, setOpenAboutKey] = useState(0);
 
   // Sync active theme attribute on root <html> for scrollbars and transparent Electron windows
   useEffect(() => {
@@ -127,6 +128,8 @@ export default function App() {
         setWidgetPosition(payload);
       } else if (command === 'account-connected' && payload && typeof payload === 'object') {
         applyAccountUsageResult(payload as ClaudeAccountUsageResult, true);
+      } else if (command === 'open-about') {
+        setOpenAboutKey((k) => k + 1);
       }
     });
   }, [applyAccountUsageResult, manualSync, setActivePlan, setWidgetPosition]);
@@ -193,6 +196,7 @@ export default function App() {
           onChangeSyncInterval={setSyncIntervalMinutes}
           onOpenLogger={() => window.claudeWidgetDesktop?.openLogger()}
           onClose={() => window.claudeWidgetDesktop?.hideFlyout()}
+          openAboutKey={openAboutKey}
         />
       </div>
     );
