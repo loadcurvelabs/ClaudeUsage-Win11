@@ -164,14 +164,21 @@ Installed copies pick the update up automatically (downloaded in the background,
 
 ## Code Signing
 
-Unsigned builds trigger a Windows SmartScreen warning on first run. electron-builder signs automatically when a certificate is provided:
+Releases are signed with **Azure Artifact Signing** (formerly Trusted Signing) as **Intelliwan Ltd** once it is configured. Until then they are unsigned and SmartScreen shows a warning on first run. Signing switches on automatically when these are set on the repository (**Settings → Secrets and variables → Actions**):
 
-| Option | How |
-| :--- | :--- |
-| **OV/EV code-signing certificate (.pfx)** | Add repository secrets `WIN_CSC_LINK` (the `.pfx` base64-encoded) and `WIN_CSC_KEY_PASSWORD`. The Release workflow passes them through as `CSC_LINK` / `CSC_KEY_PASSWORD`. |
-| **Azure Trusted Signing** (usually cheapest) | Add a `win.azureSignOptions` block to `electron-builder.yml` and the `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` secrets to the Release workflow. See the [electron-builder docs](https://www.electron.build/code-signing-win). |
+| Kind | Name | Value |
+| :--- | :--- | :--- |
+| Secret | `AZURE_TENANT_ID` | Microsoft Entra tenant ID |
+| Secret | `AZURE_CLIENT_ID` | App registration (service principal) client ID |
+| Secret | `AZURE_CLIENT_SECRET` | App registration client secret |
+| Variable | `AZURE_SIGNING_ENDPOINT` | Signing account endpoint, e.g. `https://weu.codesigning.azure.net/` |
+| Variable | `AZURE_SIGNING_ACCOUNT` | Artifact Signing account name |
+| Variable | `AZURE_SIGNING_PROFILE` | Certificate profile name |
+| Variable | `AZURE_SIGNING_PUBLISHER` | Publisher name exactly as on the certificate (defaults to `Intelliwan Ltd`) |
 
-Locally, set `CSC_LINK` and `CSC_KEY_PASSWORD` in your PowerShell session before `npm run desktop:build`.
+The app registration needs the **Certificate Profile Signer** role (listed as "Trusted Signing Certificate Profile Signer" or "Artifact Signing Certificate Profile Signer" depending on the portal) on the certificate profile. To sign a local build, set the same names as environment variables in PowerShell before `npm run desktop:build`.
+
+Alternatively, a `.pfx` certificate works too: add secrets `WIN_CSC_LINK` (base64 of the `.pfx`) and `WIN_CSC_KEY_PASSWORD`.
 
 ## Known Limitations
 

@@ -42,13 +42,35 @@ function run(commandLine, env = {}) {
   });
 }
 
+/**
+ * Azure Artifact Signing (formerly Trusted Signing). Enabled only when the signing
+ * account details are present in the environment, so unsigned builds keep working.
+ * Authentication uses AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET.
+ */
+function azureSigningArgs() {
+  const { AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE, AZURE_TENANT_ID } =
+    process.env;
+  if (!AZURE_SIGNING_ENDPOINT || !AZURE_SIGNING_ACCOUNT || !AZURE_SIGNING_PROFILE || !AZURE_TENANT_ID) {
+    console.log('Azure Artifact Signing not configured; building unsigned (or with CSC_LINK if set).');
+    return '';
+  }
+  const publisher = process.env.AZURE_SIGNING_PUBLISHER || 'Intelliwan Ltd';
+  console.log(`Signing with Azure Artifact Signing as "${publisher}".`);
+  return [
+    `-c.win.azureSignOptions.publisherName="${publisher}"`,
+    `-c.win.azureSignOptions.endpoint="${AZURE_SIGNING_ENDPOINT}"`,
+    `-c.win.azureSignOptions.codeSigningAccountName="${AZURE_SIGNING_ACCOUNT}"`,
+    `-c.win.azureSignOptions.certificateProfileName="${AZURE_SIGNING_PROFILE}"`,
+  ].join(' ');
+}
+
 async function main() {
   if (mode === 'build' || mode === 'release') {
     const version = syncDocsVersion();
     const publish = mode === 'release' ? 'always' : 'never';
     console.log(`Building Claude Usage Widget v${version} (publish: ${publish})...`);
     await run('npx vite build', { ELECTRON_BUILD: 'true' });
-    await run(`npx electron-builder --win --publish ${publish}`);
+    await run(`npx electron-builder --win --publish ${publish} ${azureSigningArgs()}`.trim());
     return;
   }
 

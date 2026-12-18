@@ -1,6 +1,6 @@
 appId: com.claudeusage.win11widget
 productName: Claude Usage Widget
-copyright: Copyright © 2026 Loadcurve Labs
+copyright: Copyright © 2026 Intelliwan Ltd
 directories:
   output: release
 files:
@@ -26,7 +26,8 @@ win:
   #   CSC_LINK          = path / https URL / base64 of a .pfx code-signing certificate
   #   CSC_KEY_PASSWORD  = the certificate password
   # Without them the build is unsigned and Windows SmartScreen will warn on first run.
-  # See README "Code signing" for Azure Trusted Signing as a cheaper alternative.
+  # Azure Artifact Signing is switched on by electron/run-desktop.mjs when the
+  # AZURE_SIGNING_* variables are set (see README "Code Signing").
 nsis:
   artifactName: "${productName}-Setup-${version}.${ext}"
   oneClick: true
