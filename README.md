@@ -184,7 +184,7 @@ Alternatively, a `.pfx` certificate works too: add secrets `WIN_CSC_LINK` (base6
 - **Privacy**: Fonts are now bundled locally (removed runtime Google Fonts requests).
 - **Auto-update**: Installed builds check GitHub Releases every 6 hours (opt-out from the tray menu); portable builds never check.
 - **Tests & CI**: Added Vitest unit tests for the log parser, usage payload parser, plan detection, reset timers and formatters, plus GitHub Actions CI on Windows and a tag-triggered Release workflow with optional code signing.
-- **Housekeeping**: Removed leftover Google AI Studio scaffolding (`metadata.json`, `.env.example`, unused `@google/genai`, `express`, `dotenv`, `motion`), pinned Electron and electron-builder via `package-lock.json`, made `npm run clean` work in PowerShell, and moved screenshots out of the app bundle.
+- **Housekeeping**: Removed leftover Google AI Studio scaffolding (`metadata.json`, `.env.example`, unused `@google/genai`, `express`, `dotenv`, `motion`), pinned Electron and electron-builder via `package-lock.json`, made `npm run clean` work in PowerShell, and removed outdated screenshots.
 
 ### `v1.1.4` — 2026-12-18
 - Made the docked Windows 11 taskbar widget **100% transparent** at rest (removed the opaque box fill, border, and `#root` canvas background) so it blends natively into the user's underlying Windows 11 taskbar theme and wallpaper while keeping theme-colored accent highlights, crisp legibility shadow, and a subtle Fluent hover state.
