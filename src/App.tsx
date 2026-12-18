@@ -10,8 +10,7 @@ import { useClaudeUsage } from './hooks/useClaudeUsage';
 import { PlanId } from './types/claude';
 import type { ClaudeAccountUsageResult } from './types/desktop';
 import { renderTrayIconDataUrl } from './utils/trayIconCanvas';
-
-const WALLPAPER_URL = '/src/assets/images/win11_dark_wallpaper_1796847491810.jpg';
+import WALLPAPER_URL from './assets/images/win11_dark_wallpaper_1796847491810.jpg';
 
 function getDesktopMode(): 'widget' | 'tray' | 'logger' | null {
   if (typeof window === 'undefined') return null;

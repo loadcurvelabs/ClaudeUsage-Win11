@@ -910,7 +910,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
               <span className="font-medium text-[var(--cw-text)]">
                 No tracking. No data harvesting. 100% local to you.
               </span>{' '}
-              Zero analytics, telemetry, or third-party servers. All logs, settings, and Claude sign-in sessions stay exclusively on your Windows PC and communicate directly with Anthropic only when you authorize sync.
+              Zero analytics, telemetry, or third-party servers. All logs, settings, and Claude sign-in sessions stay exclusively on your Windows PC and communicate directly with Anthropic only when you authorize sync. The installed app also checks GitHub Releases for updates, which you can turn off from the tray menu.
             </p>
           </div>
         </aside>

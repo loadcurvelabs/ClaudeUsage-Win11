@@ -8,39 +8,22 @@ const CLAUDE_CODE_USER_AGENT = 'claude-code/2.1.0';
 let authWindow = null;
 let apiRateLimitUntilMs = 0;
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const {
+  readClaudeCodeLogsFromRoots,
+  readOAuthCredentialsFromFiles,
+  normalizeUsageResponse,
+  pickActiveOrg,
+  detectPlanFromMeta,
+  parseRetryAfterSeconds,
+} = require('./usage-core.cjs');
+const { initAutoUpdater, buildUpdateMenuItems } = require('./updater.cjs');
 
-function mapModelName(raw) {
-  const s = String(raw || '').toLowerCase();
-  if (s.includes('fable') || s.includes('mythos')) return 'fable';
-  if (s.includes('opus')) return 'opus';
-  if (s.includes('haiku')) return 'haiku';
-  return 'sonnet';
-}
-
-function collectRecentJsonlFiles(dir, cutoffMs, results = []) {
-  let entries;
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return results;
-  }
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      collectRecentJsonlFiles(fullPath, cutoffMs, results);
-    } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
-      try {
-        const stat = fs.statSync(fullPath);
-        if (stat.mtimeMs >= cutoffMs) {
-          results.push(fullPath);
-        }
-      } catch {
-        // Skip unreadable files
-      }
-    }
-  }
-  return results;
+function claudeConfigRoots() {
+  return [
+    process.env.CLAUDE_CONFIG_DIR || null,
+    path.join(os.homedir(), '.claude'),
+    path.join(os.homedir(), '.config', 'claude'),
+  ].filter(Boolean);
 }
 
 /**
@@ -49,200 +32,20 @@ function collectRecentJsonlFiles(dir, cutoffMs, results = []) {
  * Makes ZERO network requests to Anthropic.
  */
 function readLocalClaudeCodeLogs() {
-  const cutoffMs = Date.now() - SEVEN_DAYS_MS;
-  const candidateRoots = [
-    process.env.CLAUDE_CONFIG_DIR ? path.join(process.env.CLAUDE_CONFIG_DIR, 'projects') : null,
-    path.join(os.homedir(), '.claude', 'projects'),
-    path.join(os.homedir(), '.config', 'claude', 'projects'),
-  ].filter(Boolean);
-
-  const existingRoots = candidateRoots.filter((dir) => {
-    try {
-      return fs.existsSync(dir) && fs.statSync(dir).isDirectory();
-    } catch {
-      return false;
-    }
-  });
-
-  if (existingRoots.length === 0) {
-    return { rootFound: false, filesScanned: 0, sessions: [] };
-  }
-
-  const files = [];
-  for (const root of existingRoots) {
-    collectRecentJsonlFiles(root, cutoffMs, files);
-  }
-
-  // Deduplicate streaming/forked assistant turns globally by message.id across all files
-  const globalTurns = new Map();
-  let fallbackIndex = 0;
-
-  for (const filePath of files) {
-    let raw;
-    let fileMtime = Date.now();
-    try {
-      raw = fs.readFileSync(filePath, 'utf8');
-      fileMtime = fs.statSync(filePath).mtimeMs;
-    } catch {
-      continue;
-    }
-
-    const projectFolder = path.basename(path.dirname(filePath)) || 'Claude Code';
-    const sessionBase = path.basename(filePath, '.jsonl').slice(0, 8);
-    const lines = raw.split(/\r?\n/);
-
-    for (const line of lines) {
-      if (!line || line[0] !== '{') continue;
-      let obj;
-      try {
-        obj = JSON.parse(line);
-      } catch {
-        continue;
-      }
-
-      const msg = obj.message || obj;
-      const usage = msg.usage || obj.usage;
-      if (!usage || typeof usage !== 'object') continue;
-
-      const inputTokens = Number(usage.input_tokens || 0);
-      const outputTokens = Number(usage.output_tokens || 0);
-      const cacheReadTokens = Number(usage.cache_read_input_tokens || 0);
-      const cacheWriteTokens = Number(usage.cache_creation_input_tokens || 0);
-      if (inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens <= 0) continue;
-
-      const ts = obj.timestamp ? Date.parse(obj.timestamp) : NaN;
-      const timestamp = Number.isFinite(ts) ? ts : fileMtime;
-      if (timestamp < cutoffMs) continue;
-
-      const msgKey = msg.id || obj.requestId || `${sessionBase}-line-${fallbackIndex++}`;
-      const existing = globalTurns.get(msgKey);
-      // Keep the latest / highest output_tokens snapshot for streaming chunks of the same message
-      if (!existing || outputTokens >= existing.outputTokens) {
-        globalTurns.set(msgKey, {
-          sessionBase,
-          projectFolder,
-          timestamp,
-          model: mapModelName(msg.model || obj.model),
-          inputTokens,
-          outputTokens,
-          cacheReadTokens,
-          cacheWriteTokens,
-        });
-      }
-    }
-  }
-
-  // Bucket deduplicated turns by (session file + model + 1-hour window) so multi-day
-  // resumed sessions split accurately across Daily, 5-Hour, and 7-Day Trend windows.
-  const buckets = new Map();
-  for (const turn of globalTurns.values()) {
-    const hourBucket = Math.floor(turn.timestamp / 3_600_000);
-    const bucketKey = `${turn.sessionBase}::${turn.model}::${hourBucket}`;
-    const prev = buckets.get(bucketKey) || {
-      id: `local-${turn.sessionBase}-${turn.model}-${hourBucket}`,
-      projectFolder: turn.projectFolder,
-      model: turn.model,
-      timestamp: turn.timestamp,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      turns: 0,
-    };
-    prev.timestamp = Math.max(prev.timestamp, turn.timestamp);
-    prev.inputTokens += turn.inputTokens;
-    prev.outputTokens += turn.outputTokens;
-    prev.cacheReadTokens += turn.cacheReadTokens;
-    prev.cacheWriteTokens += turn.cacheWriteTokens;
-    prev.turns += 1;
-    buckets.set(bucketKey, prev);
-  }
-
-  const sessions = Array.from(buckets.values()).map((agg) => ({
-    id: agg.id,
-    timestamp: agg.timestamp,
-    model: agg.model,
-    surface: 'code',
-    inputTokens: agg.inputTokens,
-    outputTokens: agg.outputTokens,
-    cacheReadTokens: agg.cacheReadTokens,
-    cacheWriteTokens: agg.cacheWriteTokens,
-    note: `${agg.projectFolder.replace(/^-+/, '').slice(0, 36)} (${agg.turns} ${agg.turns === 1 ? 'turn' : 'turns'})`,
-  }));
-
-  sessions.sort((a, b) => b.timestamp - a.timestamp);
-  return {
-    rootFound: true,
-    filesScanned: files.length,
-    sessions,
-  };
+  return readClaudeCodeLogsFromRoots(claudeConfigRoots().map((root) => path.join(root, 'projects')));
 }
 
-function detectPlanFromMeta(rawText) {
-  const s = String(rawText || '').toLowerCase();
-  if (!s) return null;
-  if (s.includes('20x') || s.includes('ultra') || s.includes('max_20')) return 'max_20x';
-  if (s.includes('5x') || s.includes('max_5') || s.includes('claude_max') || s.includes('max')) {
-    return 'max_5x';
+async function readJsonSafely(response) {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
   }
-  if (s.includes('pro')) return 'pro';
-  return null;
-}
-
-function parsePercentValue(val) {
-  if (typeof val === 'number' && Number.isFinite(val)) {
-    return Math.min(100, Math.max(0, val));
-  }
-  return null;
-}
-
-function parseIsoTimestamp(val) {
-  if (typeof val !== 'string' || !val) return null;
-  const parsed = Date.parse(val);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function normalizeUsageResponse(data, method, accountLabel, detectedPlan) {
-  if (!data || typeof data !== 'object') {
-    return { ok: false, reason: 'invalid-payload' };
-  }
-  const fiveHourObj = data.five_hour || data.fiveHour || null;
-  const sevenDayObj = data.seven_day || data.sevenDay || null;
-
-  const fiveHourPercent = parsePercentValue(
-    fiveHourObj ? fiveHourObj.utilization ?? fiveHourObj.used_percentage : null
-  );
-  const fiveHourResetAt = parseIsoTimestamp(
-    fiveHourObj ? fiveHourObj.resets_at ?? fiveHourObj.resetsAt : null
-  );
-  const weeklyPercent = parsePercentValue(
-    sevenDayObj ? sevenDayObj.utilization ?? sevenDayObj.used_percentage : null
-  );
-  const weeklyResetAt = parseIsoTimestamp(
-    sevenDayObj ? sevenDayObj.resets_at ?? sevenDayObj.resetsAt : null
-  );
-
-  if (fiveHourPercent === null && weeklyPercent === null) {
-    return { ok: false, reason: 'empty-usage' };
-  }
-
-  return {
-    ok: true,
-    method,
-    accountLabel: accountLabel || 'Claude Account',
-    detectedPlan: detectedPlan || null,
-    fiveHourPercent,
-    fiveHourResetAt,
-    weeklyPercent,
-    weeklyResetAt,
-    fetchedAt: Date.now(),
-  };
 }
 
 function recordRateLimitBackoff(response) {
   const retryHeader = response && response.headers ? response.headers.get('retry-after') : null;
-  const parsedSec = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
-  const waitSec = Number.isFinite(parsedSec) && parsedSec > 0 ? Math.min(parsedSec, 3600) : 600;
+  const waitSec = parseRetryAfterSeconds(retryHeader);
   apiRateLimitUntilMs = Date.now() + waitSec * 1000;
   return waitSec;
 }
@@ -252,36 +55,9 @@ function recordRateLimitBackoff(response) {
  * Only ever used locally on the user's machine to query api.anthropic.com/api/oauth/usage.
  */
 function readClaudeCodeOAuthCredentials() {
-  const candidates = [
-    process.env.CLAUDE_CONFIG_DIR
-      ? path.join(process.env.CLAUDE_CONFIG_DIR, '.credentials.json')
-      : null,
-    path.join(os.homedir(), '.claude', '.credentials.json'),
-    path.join(os.homedir(), '.config', 'claude', '.credentials.json'),
-  ].filter(Boolean);
-
-  for (const filePath of candidates) {
-    try {
-      if (!fs.existsSync(filePath)) continue;
-      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      const oauth = raw.claudeAiOauth || raw;
-      const accessToken = oauth && (oauth.accessToken || oauth.access);
-      if (!accessToken || typeof accessToken !== 'string') continue;
-
-      const expiresAt = Number(oauth.expiresAt || 0);
-      if (expiresAt > 0 && Date.now() > expiresAt - 60_000) {
-        continue;
-      }
-
-      const detectedPlan = detectPlanFromMeta(
-        `${oauth.rateLimitTier || ''} ${oauth.subscriptionType || ''}`
-      );
-      return { accessToken, detectedPlan };
-    } catch {
-      // Skip unreadable credentials files
-    }
-  }
-  return null;
+  return readOAuthCredentialsFromFiles(
+    claudeConfigRoots().map((root) => path.join(root, '.credentials.json'))
+  );
 }
 
 async function hasClaudeWebSessionCookie() {
@@ -328,15 +104,13 @@ async function fetchClaudeUsageViaSession() {
       return { ok: false, reason: `http-${orgsRes.status}` };
     }
 
-    const orgs = await orgsRes.json();
-    if (!Array.isArray(orgs) || orgs.length === 0) {
-      return { ok: false, reason: 'no-org' };
+    const orgs = await readJsonSafely(orgsRes);
+    if (orgs === undefined) {
+      return { ok: false, reason: 'invalid-payload' };
     }
 
-    const activeOrg =
-      orgs.find((o) => Array.isArray(o.capabilities) && o.capabilities.includes('chat')) ||
-      orgs[0];
-    if (!activeOrg || !activeOrg.uuid) {
+    const activeOrg = pickActiveOrg(orgs);
+    if (!activeOrg) {
       return { ok: false, reason: 'no-org' };
     }
 
@@ -367,7 +141,7 @@ async function fetchClaudeUsageViaSession() {
       return { ok: false, reason: `http-${usageRes.status}` };
     }
 
-    const usageJson = await usageRes.json();
+    const usageJson = await readJsonSafely(usageRes);
     return normalizeUsageResponse(
       usageJson,
       'claude-session',
@@ -392,6 +166,9 @@ async function fetchClaudeUsageViaOAuth() {
   if (!creds) {
     return { ok: false, reason: 'no-local-oauth' };
   }
+  if (creds.expired) {
+    return { ok: false, reason: 'oauth-expired' };
+  }
 
   try {
     const res = await session.defaultSession.fetch('https://api.anthropic.com/api/oauth/usage', {
@@ -415,7 +192,7 @@ async function fetchClaudeUsageViaOAuth() {
       return { ok: false, reason: `http-${res.status}` };
     }
 
-    const usageJson = await res.json();
+    const usageJson = await readJsonSafely(res);
     return normalizeUsageResponse(
       usageJson,
       'claude-code-oauth',
@@ -450,7 +227,13 @@ async function fetchAuthorizedAccountUsage() {
     return oauthResult;
   }
 
-  return webResult.reason === 'auth-expired' ? webResult : { ok: false, reason: 'not-signed-in' };
+  // Surface the most actionable failure instead of collapsing everything to "not signed in".
+  const priority = ['schema-changed', 'invalid-payload', 'auth-expired', 'oauth-expired', 'network-error'];
+  for (const reason of priority) {
+    if (webResult.reason === reason) return webResult;
+    if (oauthResult.reason === reason) return oauthResult;
+  }
+  return { ok: false, reason: 'not-signed-in' };
 }
 
 function openClaudeConnectWindow() {
@@ -929,6 +712,7 @@ function buildAppMenu() {
       },
     },
     { type: 'separator' },
+    ...buildUpdateMenuItems(),
     {
       label: 'About & Privacy (100% Local)',
       click: () => {
@@ -967,6 +751,7 @@ function createTray() {
 
 app.whenReady().then(() => {
   createTray();
+  initAutoUpdater(() => rebuildTrayMenu());
   createTaskbarWidgetWindow();
   createFlyoutWindow();
 
@@ -1074,7 +859,8 @@ ipcMain.handle('claude-widget:read-local-logs', () => {
 
 ipcMain.handle('claude-widget:get-auth-status', async () => {
   const hasWebSession = await hasClaudeWebSessionCookie();
-  const hasClaudeCodeOAuth = Boolean(readClaudeCodeOAuthCredentials());
+  const creds = readClaudeCodeOAuthCredentials();
+  const hasClaudeCodeOAuth = Boolean(creds && !creds.expired);
   return {
     hasWebSession,
     hasClaudeCodeOAuth,

@@ -43,11 +43,12 @@ function run(commandLine, env = {}) {
 }
 
 async function main() {
-  if (mode === 'build') {
+  if (mode === 'build' || mode === 'release') {
     const version = syncDocsVersion();
-    console.log(`Building Claude Usage Widget v${version}...`);
+    const publish = mode === 'release' ? 'always' : 'never';
+    console.log(`Building Claude Usage Widget v${version} (publish: ${publish})...`);
     await run('npx vite build', { ELECTRON_BUILD: 'true' });
-    await run('npx electron-builder --win');
+    await run(`npx electron-builder --win --publish ${publish}`);
     return;
   }
 
@@ -74,7 +75,7 @@ async function main() {
     return;
   }
 
-  console.error('Usage: node electron/run-desktop.mjs <dev|build>');
+  console.error('Usage: node electron/run-desktop.mjs <dev|build|release>');
   process.exit(1);
 }
 

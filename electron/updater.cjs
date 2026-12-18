@@ -1,0 +1,148 @@
+/**
+ * Auto-update via electron-updater + GitHub Releases.
+ *
+ * - Only runs in the packaged NSIS install (not dev, not the portable .exe).
+ * - Can be switched off from the tray menu; the choice is stored in userData.
+ * - Only contacts GitHub Releases; nothing about the user or their usage is sent.
+ * - Failures (offline, no releases yet, private repository) are logged and ignored.
+ */
+const { app } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const FIRST_CHECK_DELAY_MS = 30 * 1000;
+
+let autoUpdater = null;
+let timer = null;
+let onChange = () => {};
+
+const state = {
+  supported: false,
+  enabled: true,
+  status: 'idle', // idle | checking | available | downloaded | up-to-date | error
+  version: null,
+};
+
+function settingsPath() {
+  return path.join(app.getPath('userData'), 'updater.json');
+}
+
+function loadEnabled() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    return raw.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+function saveEnabled(enabled) {
+  try {
+    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+    fs.writeFileSync(settingsPath(), JSON.stringify({ enabled }), 'utf8');
+  } catch {
+    // Non-fatal
+  }
+}
+
+function setStatus(status, version) {
+  state.status = status;
+  if (version !== undefined) state.version = version;
+  onChange();
+}
+
+function checkNow() {
+  if (!autoUpdater || !state.enabled) return;
+  setStatus('checking');
+  autoUpdater.checkForUpdates().catch((err) => {
+    console.warn('[updater] check failed:', err && err.message ? err.message : err);
+    setStatus('error');
+  });
+}
+
+function schedule() {
+  if (timer) clearInterval(timer);
+  timer = null;
+  if (!state.enabled || !autoUpdater) return;
+  setTimeout(checkNow, FIRST_CHECK_DELAY_MS);
+  timer = setInterval(checkNow, CHECK_INTERVAL_MS);
+}
+
+function initAutoUpdater(changeCallback) {
+  onChange = typeof changeCallback === 'function' ? changeCallback : () => {};
+  const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
+  if (!app.isPackaged || isPortable) return;
+
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch (err) {
+    console.warn('[updater] electron-updater unavailable:', err && err.message);
+    return;
+  }
+
+  state.supported = true;
+  state.enabled = loadEnabled();
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = null;
+
+  autoUpdater.on('update-available', (info) => setStatus('available', info && info.version));
+  autoUpdater.on('update-not-available', () => setStatus('up-to-date'));
+  autoUpdater.on('update-downloaded', (info) => setStatus('downloaded', info && info.version));
+  autoUpdater.on('error', (err) => {
+    console.warn('[updater] error:', err && err.message ? err.message : err);
+    setStatus('error');
+  });
+
+  schedule();
+}
+
+function setAutoUpdateEnabled(enabled) {
+  state.enabled = Boolean(enabled);
+  saveEnabled(state.enabled);
+  schedule();
+  onChange();
+}
+
+function quitAndInstall() {
+  if (autoUpdater && state.status === 'downloaded') {
+    app.isQuiting = true;
+    autoUpdater.quitAndInstall();
+  }
+}
+
+/** Tray menu entries for updates. Empty when updates are not supported (dev / portable). */
+function buildUpdateMenuItems() {
+  if (!state.supported) return [];
+  const items = [];
+  if (state.status === 'downloaded') {
+    items.push({
+      label: `Restart to Update${state.version ? ` (v${state.version})` : ''}`,
+      click: quitAndInstall,
+    });
+  } else {
+    const suffix =
+      state.status === 'checking'
+        ? ' (checking…)'
+        : state.status === 'available'
+          ? ' (downloading…)'
+          : state.status === 'up-to-date'
+            ? ' (up to date)'
+            : '';
+    items.push({
+      label: `Check for Updates${suffix}`,
+      enabled: state.enabled && state.status !== 'checking',
+      click: checkNow,
+    });
+  }
+  items.push({
+    label: 'Automatically Check for Updates',
+    type: 'checkbox',
+    checked: state.enabled,
+    click: (item) => setAutoUpdateEnabled(item.checked),
+  });
+  return items;
+}
+
+module.exports = { initAutoUpdater, buildUpdateMenuItems };

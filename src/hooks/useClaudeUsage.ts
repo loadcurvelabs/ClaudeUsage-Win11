@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildScenarioSessions,
-  computeSessionUnits,
   getPresetTokenProfile,
   getStatusFromPercent,
   MODEL_META,
@@ -28,6 +27,7 @@ import {
   UsageSession,
 } from '../types/claude';
 import type { ClaudeAccountUsageResult } from '../types/desktop';
+import { aggregateTokenTelemetry, computeNextWeeklyReset } from '../lib/usageMath';
 
 const STORAGE_KEY = 'win11_claude_usage_widget_v2';
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
@@ -141,62 +141,6 @@ function loadInitialState(): PersistedState {
   };
 }
 
-function aggregateTokenTelemetry(
-  sessions: UsageSession[],
-  budgetUnits: number
-): TokenTelemetry {
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheReadTokens = 0;
-  let cacheWriteTokens = 0;
-  let effectiveUnits = 0;
-  let estimatedUnitsSavedByCache = 0;
-
-  for (const s of sessions) {
-    inputTokens += s.inputTokens;
-    outputTokens += s.outputTokens;
-    cacheReadTokens += s.cacheReadTokens;
-    cacheWriteTokens += s.cacheWriteTokens;
-    const { effectiveUnits: u, savedUnits } = computeSessionUnits(s);
-    effectiveUnits += u;
-    estimatedUnitsSavedByCache += savedUnits;
-  }
-
-  const totalTokens = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
-  const cachedTotalTokens = cacheReadTokens + cacheWriteTokens;
-  const promptInputPool = inputTokens + cacheReadTokens + cacheWriteTokens;
-  const cacheHitRate = promptInputPool > 0 ? (cacheReadTokens / promptInputPool) * 100 : 0;
-  const quotaSavedPercent =
-    budgetUnits > 0 ? (estimatedUnitsSavedByCache / budgetUnits) * 100 : 0;
-
-  return {
-    inputTokens,
-    outputTokens,
-    cacheReadTokens,
-    cacheWriteTokens,
-    totalTokens,
-    cachedTotalTokens,
-    cacheHitRate,
-    effectiveUnits,
-    estimatedUnitsSavedByCache,
-    quotaSavedPercent,
-  };
-}
-
-function computeNextWeeklyReset(nowMs: number, anchorDay: number, anchorHour: number): number {
-  const d = new Date(nowMs);
-  const candidate = new Date(d);
-  candidate.setHours(anchorHour, 0, 0, 0);
-
-  const currentDay = candidate.getDay();
-  let daysUntil = (anchorDay - currentDay + 7) % 7;
-  if (daysUntil === 0 && candidate.getTime() <= nowMs) {
-    daysUntil = 7;
-  }
-  candidate.setDate(candidate.getDate() + daysUntil);
-  return candidate.getTime();
-}
-
 export function useClaudeUsage() {
   const [state, setState] = useState<PersistedState>(loadInitialState);
   const [now, setNow] = useState<number>(() => Date.now());
@@ -305,6 +249,10 @@ export function useClaudeUsage() {
           showToast(`Claude rate limit active · backing off for ~${mins}m`);
         } else if (!silent && (res.reason === 'auth-expired' || res.reason === 'oauth-expired')) {
           showToast('Claude session expired · click Connect Claude Account to re-authorize');
+        } else if (!silent && (res.reason === 'schema-changed' || res.reason === 'invalid-payload')) {
+          showToast('Claude changed its usage format · using local logs until the widget is updated');
+        } else if (!silent && res.reason === 'network-error') {
+          showToast('Could not reach Claude · check your connection');
         }
       } catch {
         // Ignore transient sync errors
@@ -331,6 +279,8 @@ export function useClaudeUsage() {
       } else if (res.reason === 'rate-limited') {
         const mins = Math.max(1, Math.ceil((res.retryAfterSec ?? 600) / 60));
         showToast(`Connected, but Claude rate-limited usage check · retry in ~${mins}m`);
+      } else if (res.reason === 'schema-changed' || res.reason === 'invalid-payload') {
+        showToast('Signed in, but Claude changed its usage format · calibrate manually for now');
       } else if (res.reason !== 'cancelled' && res.reason !== 'already-open') {
         showToast('Could not verify Claude sign-in · try again or calibrate manually');
       }

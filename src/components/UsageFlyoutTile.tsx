@@ -680,7 +680,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
               <p>
                 <span className="font-medium text-[var(--cw-text)]">Zero third-party servers:</span>{' '}
                 Your credentials, session cookies, and local{' '}
-                <span className="font-mono text-[10.5px]">.claude</span> logs never leave your device. Authorized sync requests talk directly to Anthropic only.
+                <span className="font-mono text-[10.5px]">.claude</span> logs never leave your device. Authorized sync requests talk directly to Anthropic only. The installed app checks GitHub Releases for updates (no personal data sent); turn this off from the tray menu.
               </p>
             </div>
           </div>
