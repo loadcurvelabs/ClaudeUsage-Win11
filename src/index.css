@@ -254,6 +254,15 @@
     overflow: hidden;
   }
 
+  html[data-desktop-mode="widget"],
+  html[data-desktop-mode="widget"] body,
+  html[data-desktop-mode="widget"] #root,
+  html[data-desktop-mode="tray"],
+  html[data-desktop-mode="tray"] body,
+  html[data-desktop-mode="tray"] #root {
+    background-color: transparent !important;
+  }
+
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;

@@ -9,6 +9,7 @@ interface TaskbarWidgetProps {
   isOpen: boolean;
   isSyncing: boolean;
   refreshPulseKey: number;
+  transparentTaskbar?: boolean;
   onToggle: () => void;
 }
 
@@ -17,6 +18,7 @@ export const TaskbarWidget: React.FC<TaskbarWidgetProps> = ({
   isOpen,
   isSyncing,
   refreshPulseKey,
+  transparentTaskbar = false,
   onToggle,
 }) => {
   const {
@@ -48,11 +50,16 @@ export const TaskbarWidget: React.FC<TaskbarWidgetProps> = ({
       onClick={onToggle}
       aria-expanded={isOpen}
       aria-label={`Claude usage ${formatPercent(clamped)} (${primaryTaskbarWindowLabel}), ${formatTokens(taskbarTokenCount)} ${taskbarTokenWindowLabel} tokens. Click to toggle details.`}
-      style={{ borderRadius: 'var(--cw-radius-control)' }}
+      style={{
+        borderRadius: 'var(--cw-radius-control)',
+        textShadow: transparentTaskbar ? 'var(--cw-desktop-shadow)' : undefined,
+      }}
       className={`group relative flex h-10 shrink-0 items-center gap-2.5 px-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)] ${
         isOpen
           ? 'bg-[var(--cw-active-bg)] text-[var(--cw-text)]'
-          : 'text-[var(--cw-text)] hover:bg-[var(--cw-hover-bg)] active:bg-[var(--cw-hover-strong)]'
+          : transparentTaskbar
+            ? 'bg-transparent border border-transparent text-[var(--cw-text)] hover:border-[var(--cw-border-subtle)] hover:bg-[var(--cw-hover-bg)] active:bg-[var(--cw-hover-strong)]'
+            : 'text-[var(--cw-text)] hover:bg-[var(--cw-hover-bg)] active:bg-[var(--cw-hover-strong)]'
       }`}
     >
       {/* Left emblem: Claude Code CLI stepped spark indicator on data refresh */}

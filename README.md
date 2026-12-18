@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.1.3-cc785c)
+![Version](https://img.shields.io/badge/version-1.1.4-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -69,8 +69,8 @@ When finished, open the **`release/`** folder:
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-1.1.3.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-1.1.3.exe` | Standalone portable executable—run directly with no installation |
+| `Claude Usage Widget-Setup-1.1.4.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Claude Usage Widget-Portable-1.1.4.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 
@@ -128,7 +128,7 @@ When finished, open the **`release/`** folder:
 ```powershell
 git init
 git add .
-git commit -m "Release v1.1.3: Claude Usage Windows 11 Taskbar Widget"
+git commit -m "Release v1.1.4: Claude Usage Windows 11 Taskbar Widget"
 git branch -M main
 git remote add origin https://github.com/<your-username>/<your-private-repo>.git
 git push -u origin main
@@ -139,6 +139,9 @@ git push -u origin main
 ---
 
 ## Revision History
+
+### `v1.1.4` — 2026-12-18
+- Made the docked Windows 11 taskbar widget **100% transparent** at rest (removed the opaque box fill, border, and `#root` canvas background) so it blends natively into the user's underlying Windows 11 taskbar theme and wallpaper while keeping theme-colored accent highlights, crisp legibility shadow, and a subtle Fluent hover state.
 
 ### `v1.1.3` — 2026-12-09
 - Added **About & Privacy** panel inside the flyout tile, Usage Logger sidebar, and Windows system tray right-click menu stating the exact build version and strict **no tracking, no data harvesting, 100% local** privacy guarantee.

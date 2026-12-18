@@ -70,8 +70,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     if (desktopMode === 'tray' || desktopMode === 'widget') {
+      document.documentElement.setAttribute('data-desktop-mode', desktopMode);
       document.documentElement.style.backgroundColor = 'transparent';
       document.body.style.backgroundColor = 'transparent';
+      const rootEl = document.getElementById('root');
+      if (rootEl) rootEl.style.backgroundColor = 'transparent';
+    } else {
+      document.documentElement.removeAttribute('data-desktop-mode');
     }
   }, [desktopMode, theme]);
 
@@ -134,7 +139,7 @@ export default function App() {
     });
   }, [applyAccountUsageResult, manualSync, setActivePlan, setWidgetPosition]);
 
-  // Native Electron Mode 0: Always-Visible Docked Windows 11 Taskbar Widget Pill
+  // Native Electron Mode 0: Transparent Docked Windows 11 Taskbar Widget (blends with OS taskbar)
   if (desktopMode === 'widget') {
     return (
       <div
@@ -146,15 +151,13 @@ export default function App() {
         className="flex h-screen w-screen items-center justify-center overflow-hidden bg-transparent select-none"
         style={{ fontFamily: 'var(--cw-font-ui)' }}
       >
-        <div
-          className="win11-taskbar flex h-[40px] w-full items-center justify-center border border-[var(--cw-border)]"
-          style={{ borderRadius: 'var(--cw-radius-control)' }}
-        >
+        <div className="flex h-[40px] w-full items-center justify-center bg-transparent">
           <TaskbarWidget
             metrics={metrics}
             isOpen={false}
             isSyncing={isSyncing}
             refreshPulseKey={refreshPulseKey}
+            transparentTaskbar
             onToggle={() => window.claudeWidgetDesktop?.toggleFlyout()}
           />
         </div>
