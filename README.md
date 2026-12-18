@@ -14,6 +14,19 @@ A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile 
 
 **Claude Usage Widget** is a lightweight, native Windows 11 taskbar widget and Fluent flyout built for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
 
+## Download
+
+Grab the latest build from the **[Releases page](https://github.com/loadcurvelabs/ClaudeUsage-Win11/releases/latest)**. You'll see two files:
+
+| File | Use it if |
+| :--- | :--- |
+| `Claude Usage Widget-Setup-<version>.exe` | You want a normal install with a Start Menu shortcut, an optional launch at startup and automatic updates. **Recommended.** |
+| `Claude Usage Widget-Portable-<version>.exe` | You want a single `.exe` that runs without installing anything, for example from a USB stick. It doesn't auto-update. |
+
+> **First run warning**: Until the builds are code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info**, then **Run anyway**. You only need to do this once per version. If you'd rather not trust a prebuilt binary, build it yourself from source (see [Quick Start](#quick-start-build-windows-11-exe)).
+
+---
+
 ## Screenshots
 
 <p>
