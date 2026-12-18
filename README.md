@@ -2,16 +2,37 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.1.4-cc785c)
+![Version](https://img.shields.io/badge/version-1.2.0-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
+[![CI](https://github.com/loadcurvelabs/ClaudeUsage-Win11/actions/workflows/ci.yml/badge.svg)](https://github.com/loadcurvelabs/ClaudeUsage-Win11/actions/workflows/ci.yml)
 
 ---
 
 ## About
 
 **Claude Usage Widget** is a lightweight, native Windows 11 taskbar widget and Fluent flyout built for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
+
+## Download
+
+Grab the latest build from the **[Releases page](https://github.com/loadcurvelabs/ClaudeUsage-Win11/releases/latest)**. You'll see two files:
+
+| File | Use it if |
+| :--- | :--- |
+| `Claude Usage Widget-Setup-<version>.exe` | You want a normal install with a Start Menu shortcut, an optional launch at startup and automatic updates. **Recommended.** |
+| `Claude Usage Widget-Portable-<version>.exe` | You want a single `.exe` that runs without installing anything, for example from a USB stick. It doesn't auto-update. |
+
+> **First run warning**: Until the builds are code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info**, then **Run anyway**. You only need to do this once per version. If you'd rather not trust a prebuilt binary, build it yourself from source (see [Quick Start](#quick-start-build-windows-11-exe)).
+
+---
+
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/Screenshot_2026-12-18_221509_1f381526.png" width="420" alt="Claude Usage Widget flyout" />
+  <img src="docs/screenshots/Screenshot_2026-12-18_221057_feffebd6.png" width="420" alt="Claude Usage Widget" />
+</p>
 
 ---
 
@@ -22,6 +43,8 @@ A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile 
 - **Zero Telemetry & Zero Analytics**: This application contains no analytics SDKs, crash reporters, tracking pixels, advertising identifiers, or background usage collection.
 - **Zero Data Harvesting**: Your prompts, session logs, token totals, subscription details, and account credentials are never collected, logged externally, or transmitted to any developer or third-party server.
 - **100% Local Execution & Storage**: All preferences, cached snapshots, and local `.claude` JSONL log reads run strictly on your own Windows 11 PC.
+- **No Third-Party Assets**: Fonts and images are bundled into the app, so nothing is loaded from Google Fonts or any CDN at runtime.
+- **Update Checks**: The installed (NSIS) build checks this repository's GitHub Releases for new versions every 6 hours. No personal or usage data is sent. Turn it off from the tray menu (**Automatically Check for Updates**). The portable `.exe` never checks.
 - **Direct Anthropic Communication Only**: If you choose to authorize your Claude account inside the desktop app, your login session is stored inside Electron's local persistent OS partition on your machine and communicates directly only with `claude.ai` and `api.anthropic.com`. You can clear this local session at any time by clicking **Disconnect**.
 
 ---
@@ -55,13 +78,10 @@ A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile 
 Open **PowerShell** inside the cloned/extracted project folder and run:
 
 ```powershell
-# 1. Install web app dependencies
-npm install
+# 1. Install dependencies (Electron and electron-builder are pinned in package-lock.json)
+npm ci
 
-# 2. Install Electron & Windows packager (one-time)
-npm run desktop:setup
-
-# 3. Build the Windows 11 installer & portable .exe
+# 2. Build the Windows 11 installer & portable .exe
 npm run desktop:build
 ```
 
@@ -69,8 +89,8 @@ When finished, open the **`release/`** folder:
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-1.1.4.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-1.1.4.exe` | Standalone portable executable—run directly with no installation |
+| `Claude Usage Widget-Setup-1.2.0.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Claude Usage Widget-Portable-1.2.0.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 
@@ -80,9 +100,12 @@ When finished, open the **`release/`** folder:
 | :--- | :--- |
 | `npm run dev` | Run the interactive browser preview at `http://localhost:3000` |
 | `npm run desktop:dev` | Launch the Electron taskbar widget, flyout tile, and logger in live dev mode |
-| `npm run desktop:build` | Compile Vite assets and package Windows 11 NSIS + Portable `.exe` builds into `release/` |
+| `npm run desktop:build` | Compile Vite assets and package Windows 11 NSIS + Portable `.exe` builds into `release/` (never publishes) |
+| `npm run desktop:release` | Same as `desktop:build`, then uploads to GitHub Releases (needs `GH_TOKEN`; normally run by CI) |
 | `npm run build` | Build the production web bundle into `dist/` |
 | `npm run lint` | Run strict TypeScript type-checking (`tsc --noEmit`) |
+| `npm test` | Run the Vitest unit tests (log parser, usage payload parser, reset timers, formatters) |
+| `npm run clean` | Delete `dist/` and `release/` (works in PowerShell and bash) |
 
 ---
 
@@ -102,7 +125,9 @@ When finished, open the **`release/`** folder:
 
 ```text
 ├── electron/
-│   ├── main.cjs            # Electron main process (taskbar widget, tray, flyout, local auth & JSONL log reader)
+│   ├── main.cjs            # Electron main process (taskbar widget, tray, flyout, local auth & sync)
+│   ├── usage-core.cjs      # Pure, unit-tested helpers: JSONL log parser, usage payload parser, plan detection
+│   ├── updater.cjs         # Auto-update via GitHub Releases (installed build only, can be disabled)
 │   ├── preload.cjs         # Secure contextBridge IPC API
 │   └── run-desktop.mjs     # Cross-platform dev/build runner script
 ├── src/
@@ -114,31 +139,62 @@ When finished, open the **`release/`** folder:
 │   │   └── WindowsTaskbar.tsx      # Browser preview Windows 11 taskbar shell
 │   ├── data/plans.ts       # Pro / Max 5x / Max 20x plans, Claude 5.5/5.2 model weights, themes, local formatters
 │   ├── hooks/useClaudeUsage.ts # Local state, rate-limit-safe sync, account sync, and metrics derivation
+│   ├── lib/usageMath.ts    # Pure token/cache aggregation and weekly reset maths
 │   ├── types/              # TypeScript interfaces & Electron desktop bridge declarations
 │   └── utils/trayIconCanvas.ts # HiDPI dynamic percentage PNG generator for the Windows tray icon
-├── electron-builder.yml    # Windows NSIS & Portable .exe packaging configuration
+├── tests/                  # Vitest unit tests
+├── docs/screenshots/       # README screenshots (not bundled into the app)
+├── .github/workflows/      # CI (lint, test, build on Windows) and tag-triggered Release
+├── electron-builder.yml    # Windows NSIS & Portable .exe packaging, GitHub publish & signing config
 ├── WINDOWS_BUILD.md        # Condensed PowerShell build cheat sheet
 └── package.json
 ```
 
 ---
 
-## Publishing to a Private GitHub Repository
+## Releasing
 
-```powershell
-git init
-git add .
-git commit -m "Release v1.1.4: Claude Usage Windows 11 Taskbar Widget"
-git branch -M main
-git remote add origin https://github.com/<your-username>/<your-private-repo>.git
-git push -u origin main
-```
+1. Bump `"version"` in `package.json` (e.g. `1.2.1`) and add a Revision History entry below.
+2. Commit, then tag and push: `git tag v1.2.1 && git push origin v1.2.1`.
+3. The **Release** workflow checks the tag matches `package.json`, runs lint and tests, builds on Windows, and publishes the installer, portable `.exe` and `latest.yml` to GitHub Releases.
 
-> `node_modules/`, `dist/`, and `release/` are excluded via `.gitignore` so large binaries are never pushed to Git.
+Installed copies pick the update up automatically (downloaded in the background, applied on the next restart or via **Restart to Update** in the tray menu).
+
+> **Private repository note**: electron-updater can only read Releases anonymously from a **public** repository. While this repository is private, update checks fail quietly and nothing else is affected. To enable auto-update, either make the repository public or publish releases to a separate public repository (change `publish.repo` in `electron-builder.yml`).
+
+## Code Signing
+
+Releases are signed with **Azure Artifact Signing** (formerly Trusted Signing) as **Intelliwan Ltd** (Loadcurve Labs is its trading name) once it is configured. Until then they are unsigned and SmartScreen shows a warning on first run. Signing switches on automatically when these are set on the repository (**Settings → Secrets and variables → Actions**):
+
+| Kind | Name | Value |
+| :--- | :--- | :--- |
+| Secret | `AZURE_TENANT_ID` | Microsoft Entra tenant ID |
+| Secret | `AZURE_CLIENT_ID` | App registration (service principal) client ID |
+| Secret | `AZURE_CLIENT_SECRET` | App registration client secret |
+| Variable | `AZURE_SIGNING_ENDPOINT` | Signing account endpoint, e.g. `https://weu.codesigning.azure.net/` |
+| Variable | `AZURE_SIGNING_ACCOUNT` | Artifact Signing account name |
+| Variable | `AZURE_SIGNING_PROFILE` | Certificate profile name |
+| Variable | `AZURE_SIGNING_PUBLISHER` | Publisher name exactly as on the certificate (defaults to `Intelliwan Ltd`) |
+
+The app registration needs the **Certificate Profile Signer** role (listed as "Trusted Signing Certificate Profile Signer" or "Artifact Signing Certificate Profile Signer" depending on the portal) on the certificate profile. To sign a local build, set the same names as environment variables in PowerShell before `npm run desktop:build`.
+
+Alternatively, a `.pfx` certificate works too: add secrets `WIN_CSC_LINK` (base64 of the `.pfx`) and `WIN_CSC_KEY_PASSWORD`.
+
+## Known Limitations
+
+- **Undocumented usage endpoints**: Live percentages come from `claude.ai/api/organizations/{org}/usage` and `api.anthropic.com/api/oauth/usage`. Neither is a public, documented API, so Anthropic may change them without notice. The parser accepts several plausible response shapes; if it sees one it does not recognise it reports *"Claude changed its usage format"* instead of silently showing 0%, and the widget keeps working from local `.claude` logs and manual calibration until it is updated.
+- **Plan quotas are estimates** when running from local logs alone; connect your Claude account or calibrate manually for exact numbers.
 
 ---
 
 ## Revision History
+
+### `v1.2.0` — 2026-12-18
+- **Reliability**: Hardened parsing of Claude's usage responses (alternate key names, nested containers, numeric strings, epoch timestamps, HTTP-date `Retry-After`) and added clear *schema changed*, *expired Claude Code login* and *network error* messages instead of falling back to "not signed in".
+- **Privacy**: Fonts are now bundled locally (removed runtime Google Fonts requests).
+- **Auto-update**: Installed builds check GitHub Releases every 6 hours (opt-out from the tray menu); portable builds never check.
+- **Tests & CI**: Added Vitest unit tests for the log parser, usage payload parser, plan detection, reset timers and formatters, plus GitHub Actions CI on Windows and a tag-triggered Release workflow with optional code signing.
+- **Housekeeping**: Removed leftover Google AI Studio scaffolding (`metadata.json`, `.env.example`, unused `@google/genai`, `express`, `dotenv`, `motion`), pinned Electron and electron-builder via `package-lock.json`, made `npm run clean` work in PowerShell, and moved screenshots out of the app bundle.
 
 ### `v1.1.4` — 2026-12-18
 - Made the docked Windows 11 taskbar widget **100% transparent** at rest (removed the opaque box fill, border, and `#root` canvas background) so it blends natively into the user's underlying Windows 11 taskbar theme and wallpaper while keeping theme-colored accent highlights, crisp legibility shadow, and a subtle Fluent hover state.

@@ -1,0 +1,388 @@
+/**
+ * Pure, Electron-free helpers used by the main process.
+ *
+ * Everything here is deterministic and side-effect free (apart from the small
+ * filesystem readers that take explicit paths), so it can be unit tested with
+ * Vitest without launching Electron.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+function mapModelName(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('fable') || s.includes('mythos')) return 'fable';
+  if (s.includes('opus')) return 'opus';
+  if (s.includes('haiku')) return 'haiku';
+  return 'sonnet';
+}
+
+function toTokenCount(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Parses the contents of Claude Code `.jsonl` session logs into per-session,
+ * per-model, per-hour usage buckets.
+ *
+ * @param {Array<{ filePath: string, content: string, mtimeMs: number }>} files
+ * @param {{ nowMs?: number, windowMs?: number }} [opts]
+ */
+function parseClaudeCodeLogs(files, opts = {}) {
+  const nowMs = opts.nowMs ?? Date.now();
+  const cutoffMs = nowMs - (opts.windowMs ?? SEVEN_DAYS_MS);
+
+  // Deduplicate streaming/forked assistant turns globally by message.id across all files
+  const globalTurns = new Map();
+  let fallbackIndex = 0;
+
+  for (const file of files) {
+    const projectFolder = path.basename(path.dirname(file.filePath)) || 'Claude Code';
+    const sessionBase = path.basename(file.filePath, '.jsonl').slice(0, 8);
+    const lines = String(file.content || '').split(/\r?\n/);
+
+    for (const line of lines) {
+      if (!line || line[0] !== '{') continue;
+      let obj;
+      try {
+        obj = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!obj || typeof obj !== 'object') continue;
+
+      const msg = obj.message && typeof obj.message === 'object' ? obj.message : obj;
+      const usage = msg.usage || obj.usage;
+      if (!usage || typeof usage !== 'object') continue;
+
+      const inputTokens = toTokenCount(usage.input_tokens);
+      const outputTokens = toTokenCount(usage.output_tokens);
+      const cacheReadTokens = toTokenCount(usage.cache_read_input_tokens);
+      const cacheWriteTokens = toTokenCount(usage.cache_creation_input_tokens);
+      if (inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens <= 0) continue;
+
+      const ts = obj.timestamp ? Date.parse(obj.timestamp) : NaN;
+      const timestamp = Number.isFinite(ts) ? ts : file.mtimeMs;
+      if (timestamp < cutoffMs) continue;
+
+      const msgKey = msg.id || obj.requestId || `${sessionBase}-line-${fallbackIndex++}`;
+      const existing = globalTurns.get(msgKey);
+      // Keep the latest / highest output_tokens snapshot for streaming chunks of the same message
+      if (!existing || outputTokens >= existing.outputTokens) {
+        globalTurns.set(msgKey, {
+          sessionBase,
+          projectFolder,
+          timestamp,
+          model: mapModelName(msg.model || obj.model),
+          inputTokens,
+          outputTokens,
+          cacheReadTokens,
+          cacheWriteTokens,
+        });
+      }
+    }
+  }
+
+  // Bucket deduplicated turns by (session file + model + 1-hour window) so multi-day
+  // resumed sessions split accurately across Daily, 5-Hour, and 7-Day Trend windows.
+  const buckets = new Map();
+  for (const turn of globalTurns.values()) {
+    const hourBucket = Math.floor(turn.timestamp / HOUR_MS);
+    const bucketKey = `${turn.sessionBase}::${turn.model}::${hourBucket}`;
+    const prev = buckets.get(bucketKey) || {
+      id: `local-${turn.sessionBase}-${turn.model}-${hourBucket}`,
+      projectFolder: turn.projectFolder,
+      model: turn.model,
+      timestamp: turn.timestamp,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      turns: 0,
+    };
+    prev.timestamp = Math.max(prev.timestamp, turn.timestamp);
+    prev.inputTokens += turn.inputTokens;
+    prev.outputTokens += turn.outputTokens;
+    prev.cacheReadTokens += turn.cacheReadTokens;
+    prev.cacheWriteTokens += turn.cacheWriteTokens;
+    prev.turns += 1;
+    buckets.set(bucketKey, prev);
+  }
+
+  const sessions = Array.from(buckets.values()).map((agg) => ({
+    id: agg.id,
+    timestamp: agg.timestamp,
+    model: agg.model,
+    surface: 'code',
+    inputTokens: agg.inputTokens,
+    outputTokens: agg.outputTokens,
+    cacheReadTokens: agg.cacheReadTokens,
+    cacheWriteTokens: agg.cacheWriteTokens,
+    note: `${agg.projectFolder.replace(/^-+/, '').slice(0, 36)} (${agg.turns} ${agg.turns === 1 ? 'turn' : 'turns'})`,
+  }));
+
+  sessions.sort((a, b) => b.timestamp - a.timestamp);
+  return sessions;
+}
+
+function collectRecentJsonlFiles(dir, cutoffMs, results = []) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return results;
+  }
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectRecentJsonlFiles(fullPath, cutoffMs, results);
+    } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      try {
+        const stat = fs.statSync(fullPath);
+        if (stat.mtimeMs >= cutoffMs) {
+          results.push(fullPath);
+        }
+      } catch {
+        // Skip unreadable files
+      }
+    }
+  }
+  return results;
+}
+
+/**
+ * Reads local Claude Code session logs under the given roots (e.g. %USERPROFILE%\.claude\projects).
+ * Makes ZERO network requests.
+ */
+function readClaudeCodeLogsFromRoots(candidateRoots, nowMs = Date.now()) {
+  const cutoffMs = nowMs - SEVEN_DAYS_MS;
+  const existingRoots = candidateRoots.filter((dir) => {
+    try {
+      return Boolean(dir) && fs.existsSync(dir) && fs.statSync(dir).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+
+  if (existingRoots.length === 0) {
+    return { rootFound: false, filesScanned: 0, sessions: [] };
+  }
+
+  const filePaths = [];
+  for (const root of existingRoots) {
+    collectRecentJsonlFiles(root, cutoffMs, filePaths);
+  }
+
+  const files = [];
+  for (const filePath of filePaths) {
+    try {
+      files.push({
+        filePath,
+        content: fs.readFileSync(filePath, 'utf8'),
+        mtimeMs: fs.statSync(filePath).mtimeMs,
+      });
+    } catch {
+      // Skip unreadable files
+    }
+  }
+
+  return {
+    rootFound: true,
+    filesScanned: filePaths.length,
+    sessions: parseClaudeCodeLogs(files, { nowMs }),
+  };
+}
+
+function detectPlanFromMeta(rawText) {
+  const s = String(rawText || '').toLowerCase();
+  if (!s.trim()) return null;
+  if (s.includes('20x') || s.includes('ultra') || s.includes('max_20')) return 'max_20x';
+  if (s.includes('5x') || s.includes('max_5') || s.includes('max')) return 'max_5x';
+  if (s.includes('pro')) return 'pro';
+  return null;
+}
+
+/**
+ * Reads Claude Code CLI OAuth credentials from the first readable candidate file.
+ * Returns `{ accessToken, detectedPlan }`, `{ expired: true }` when a token exists
+ * but has expired, or `null` when nothing usable is found.
+ */
+function readOAuthCredentialsFromFiles(candidates, nowMs = Date.now()) {
+  let sawExpired = false;
+  for (const filePath of candidates) {
+    if (!filePath) continue;
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      const oauth = (raw && raw.claudeAiOauth) || raw;
+      const accessToken = oauth && (oauth.accessToken || oauth.access);
+      if (!accessToken || typeof accessToken !== 'string') continue;
+
+      const expiresAt = Number(oauth.expiresAt || 0);
+      if (expiresAt > 0 && nowMs > expiresAt - 60_000) {
+        sawExpired = true;
+        continue;
+      }
+
+      const detectedPlan = detectPlanFromMeta(
+        `${oauth.rateLimitTier || ''} ${oauth.subscriptionType || ''}`
+      );
+      return { accessToken, detectedPlan };
+    } catch {
+      // Skip unreadable credentials files
+    }
+  }
+  return sawExpired ? { expired: true } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Usage payload normalisation
+//
+// Both usage sources (claude.ai/api/organizations/{org}/usage and
+// api.anthropic.com/api/oauth/usage) are undocumented, so the parser accepts a
+// range of plausible shapes and reports `schema-changed` (with the keys it saw)
+// instead of silently showing 0% when Anthropic changes the format.
+// ---------------------------------------------------------------------------
+
+const FIVE_HOUR_KEYS = ['five_hour', 'fiveHour', '5h', 'session'];
+const SEVEN_DAY_KEYS = ['seven_day', 'sevenDay', 'weekly', 'week', '7d'];
+const PERCENT_KEYS = ['utilization', 'used_percentage', 'usedPercentage', 'percent', 'percentage'];
+const RESET_KEYS = ['resets_at', 'resetsAt', 'reset_at', 'resetAt'];
+
+function parsePercentValue(val) {
+  let n = val;
+  if (typeof n === 'string' && n.trim() !== '') {
+    n = Number(n.trim().replace(/%$/, ''));
+  }
+  if (typeof n === 'number' && Number.isFinite(n)) {
+    return Math.min(100, Math.max(0, n));
+  }
+  return null;
+}
+
+function parseTimestamp(val) {
+  if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+    // Heuristic: values below 1e12 are epoch seconds, otherwise epoch milliseconds.
+    return val < 1e12 ? Math.round(val * 1000) : Math.round(val);
+  }
+  if (typeof val === 'string' && val) {
+    if (/^\d+(\.\d+)?$/.test(val.trim())) return parseTimestamp(Number(val));
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function pickFirst(obj, keys) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  for (const key of keys) {
+    if (obj[key] !== undefined && obj[key] !== null) return obj[key];
+  }
+  return undefined;
+}
+
+function findWindow(data, keys) {
+  const direct = pickFirst(data, keys);
+  if (direct && typeof direct === 'object') return direct;
+  // Some payloads nest windows under a container such as `limits` or `usage`.
+  for (const container of ['limits', 'usage', 'rate_limits', 'windows']) {
+    const nested = pickFirst(data[container], keys);
+    if (nested && typeof nested === 'object') return nested;
+  }
+  return null;
+}
+
+function readWindow(windowObj) {
+  if (!windowObj) return { percent: null, resetAt: null };
+  return {
+    percent: parsePercentValue(pickFirst(windowObj, PERCENT_KEYS)),
+    resetAt: parseTimestamp(pickFirst(windowObj, RESET_KEYS)),
+  };
+}
+
+function normalizeUsageResponse(data, method, accountLabel, detectedPlan, nowMs = Date.now()) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { ok: false, reason: 'invalid-payload' };
+  }
+
+  const fiveHourObj = findWindow(data, FIVE_HOUR_KEYS);
+  const sevenDayObj = findWindow(data, SEVEN_DAY_KEYS);
+  const fiveHour = readWindow(fiveHourObj);
+  const weekly = readWindow(sevenDayObj);
+
+  if (fiveHour.percent === null && weekly.percent === null) {
+    // A window object with an explicit null utilisation means "no usage yet" (known shape).
+    const knownButEmpty =
+      (fiveHourObj && 'utilization' in fiveHourObj) || (sevenDayObj && 'utilization' in sevenDayObj);
+    if (knownButEmpty) {
+      return { ok: false, reason: 'empty-usage' };
+    }
+    return {
+      ok: false,
+      reason: 'schema-changed',
+      message: `Unrecognised usage response (keys: ${Object.keys(data).slice(0, 12).join(', ') || 'none'})`,
+    };
+  }
+
+  return {
+    ok: true,
+    method,
+    accountLabel: accountLabel || 'Claude Account',
+    detectedPlan: detectedPlan || null,
+    fiveHourPercent: fiveHour.percent,
+    fiveHourResetAt: fiveHour.resetAt,
+    weeklyPercent: weekly.percent,
+    weeklyResetAt: weekly.resetAt,
+    fetchedAt: nowMs,
+  };
+}
+
+/**
+ * Picks the organisation to read usage from. Prefers a chat-capable org.
+ */
+function pickActiveOrg(orgs) {
+  if (!Array.isArray(orgs) || orgs.length === 0) return null;
+  const valid = orgs.filter((o) => o && typeof o === 'object' && o.uuid);
+  if (valid.length === 0) return null;
+  return (
+    valid.find((o) => Array.isArray(o.capabilities) && o.capabilities.includes('chat')) || valid[0]
+  );
+}
+
+/**
+ * Converts a Retry-After header value (seconds or HTTP date) into seconds, clamped to [1, 3600].
+ * Falls back to 600s when the header is missing or unparseable.
+ */
+function parseRetryAfterSeconds(headerValue, nowMs = Date.now()) {
+  if (headerValue) {
+    const trimmed = String(headerValue).trim();
+    if (/^\d+$/.test(trimmed)) {
+      const sec = Number.parseInt(trimmed, 10);
+      if (sec > 0) return Math.min(sec, 3600);
+    } else {
+      const dateMs = Date.parse(trimmed);
+      if (Number.isFinite(dateMs)) {
+        const sec = Math.ceil((dateMs - nowMs) / 1000);
+        if (sec > 0) return Math.min(sec, 3600);
+      }
+    }
+  }
+  return 600;
+}
+
+module.exports = {
+  SEVEN_DAYS_MS,
+  mapModelName,
+  parseClaudeCodeLogs,
+  readClaudeCodeLogsFromRoots,
+  detectPlanFromMeta,
+  readOAuthCredentialsFromFiles,
+  parsePercentValue,
+  parseTimestamp,
+  normalizeUsageResponse,
+  pickActiveOrg,
+  parseRetryAfterSeconds,
+};

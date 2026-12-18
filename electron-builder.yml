@@ -1,12 +1,19 @@
 appId: com.claudeusage.win11widget
 productName: Claude Usage Widget
-copyright: Copyright © 2026 Claude Usage Widget
+copyright: Copyright © 2026 Intelliwan Ltd, trading as Loadcurve Labs
 directories:
   output: release
 files:
   - dist/**/*
   - electron/**/*
   - package.json
+# Auto-update feed. `npm run desktop:release` (or the Release workflow) uploads
+# the installer + latest.yml here; installed copies check it for updates.
+publish:
+  provider: github
+  owner: loadcurvelabs
+  repo: ClaudeUsage-Win11
+  releaseType: release
 win:
   target:
     - target: nsis
@@ -15,6 +22,12 @@ win:
     - target: portable
       arch:
         - x64
+  # Code signing: electron-builder signs automatically when these env vars are set
+  #   CSC_LINK          = path / https URL / base64 of a .pfx code-signing certificate
+  #   CSC_KEY_PASSWORD  = the certificate password
+  # Without them the build is unsigned and Windows SmartScreen will warn on first run.
+  # Azure Artifact Signing is switched on by electron/run-desktop.mjs when the
+  # AZURE_SIGNING_* variables are set (see README "Code Signing").
 nsis:
   artifactName: "${productName}-Setup-${version}.${ext}"
   oneClick: true
