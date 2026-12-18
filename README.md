@@ -27,15 +27,6 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 
 ---
 
-## Screenshots
-
-<p>
-  <img src="docs/screenshots/Screenshot_2026-12-18_221509_1f381526.png" width="420" alt="Claude Usage Widget flyout" />
-  <img src="docs/screenshots/Screenshot_2026-12-18_221057_feffebd6.png" width="420" alt="Claude Usage Widget" />
-</p>
-
----
-
 ## Privacy Statement
 
 **No tracking. No data harvesting. 100% local to you.**
@@ -143,7 +134,6 @@ When finished, open the **`release/`** folder:
 │   ├── types/              # TypeScript interfaces & Electron desktop bridge declarations
 │   └── utils/trayIconCanvas.ts # HiDPI dynamic percentage PNG generator for the Windows tray icon
 ├── tests/                  # Vitest unit tests
-├── docs/screenshots/       # README screenshots (not bundled into the app)
 ├── .github/workflows/      # CI (lint, test, build on Windows) and tag-triggered Release
 ├── electron-builder.yml    # Windows NSIS & Portable .exe packaging, GitHub publish & signing config
 ├── WINDOWS_BUILD.md        # Condensed PowerShell build cheat sheet
