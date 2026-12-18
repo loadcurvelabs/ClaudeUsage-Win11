@@ -1,6 +1,6 @@
 appId: com.claudeusage.win11widget
 productName: Claude Usage Widget
-copyright: Copyright © 2026 Intelliwan Ltd
+copyright: Copyright © 2026 Intelliwan Ltd, trading as Loadcurve Labs
 directories:
   output: release
 files:

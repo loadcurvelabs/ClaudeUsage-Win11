@@ -164,7 +164,7 @@ Installed copies pick the update up automatically (downloaded in the background,
 
 ## Code Signing
 
-Releases are signed with **Azure Artifact Signing** (formerly Trusted Signing) as **Intelliwan Ltd** once it is configured. Until then they are unsigned and SmartScreen shows a warning on first run. Signing switches on automatically when these are set on the repository (**Settings → Secrets and variables → Actions**):
+Releases are signed with **Azure Artifact Signing** (formerly Trusted Signing) as **Intelliwan Ltd** (Loadcurve Labs is its trading name) once it is configured. Until then they are unsigned and SmartScreen shows a warning on first run. Signing switches on automatically when these are set on the repository (**Settings → Secrets and variables → Actions**):
 
 | Kind | Name | Value |
 | :--- | :--- | :--- |
