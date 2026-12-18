@@ -25,6 +25,18 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 
 > **First run warning**: Until the builds are code-signed, Windows SmartScreen may say *"Windows protected your PC"*. Click **More info**, then **Run anyway**. You only need to do this once per version. If you'd rather not trust a prebuilt binary, build it yourself from source (see [Quick Start](#quick-start-build-windows-11-exe)).
 
+## Screenshots
+
+![Taskbar widget, flyout and Usage Logger on Windows 11](docs/screenshots/overview.png)
+
+<p>
+  <img src="docs/screenshots/flyout.png" width="300" alt="Fluent flyout tile with 5-hour and weekly quotas, token and cache telemetry" />
+  &nbsp;
+  <img src="docs/screenshots/usage-logger.png" width="540" alt="Usage Logger window with plan, account sync, calibration and session log" />
+</p>
+
+<sub>Screenshots use the built-in sample data.</sub>
+
 ---
 
 ## Privacy Statement
@@ -134,6 +146,7 @@ When finished, open the **`release/`** folder:
 │   ├── types/              # TypeScript interfaces & Electron desktop bridge declarations
 │   └── utils/trayIconCanvas.ts # HiDPI dynamic percentage PNG generator for the Windows tray icon
 ├── tests/                  # Vitest unit tests
+├── docs/screenshots/       # README screenshots (not bundled into the app)
 ├── .github/workflows/      # CI (lint, test, build on Windows) and tag-triggered Release
 ├── electron-builder.yml    # Windows NSIS & Portable .exe packaging, GitHub publish & signing config
 ├── WINDOWS_BUILD.md        # Condensed PowerShell build cheat sheet
