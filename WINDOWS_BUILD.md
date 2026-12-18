@@ -22,8 +22,6 @@ When the build finishes, open the **`release/`** folder inside your project:
 - **`Claude Usage Widget-Setup-1.2.0.exe`** — Standard one-click Windows 11 installer (adds Start Menu & optional Startup launch). Receives auto-updates.
 - **`Claude Usage Widget-Portable-1.2.0.exe`** — Standalone portable `.exe` you can run immediately with no install. Never checks for updates.
 
-To sign the build, set `CSC_LINK` (path to your `.pfx`) and `CSC_KEY_PASSWORD` first. See **Code Signing** in `README.md`.
-
 ## Run Locally in Desktop Mode (Without Packaging)
 
 ```powershell
