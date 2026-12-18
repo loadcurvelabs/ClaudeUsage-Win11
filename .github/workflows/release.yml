@@ -38,6 +38,19 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+      # GitHub only publishes releases for an existing tag. Manual runs create it here.
+      - name: Create version tag (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists"
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
+
       - name: Build and publish to GitHub Releases
         run: npm run desktop:release
         env:
