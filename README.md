@@ -27,7 +27,7 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 
 ## Screenshots
 
-<img src="docs/screenshots/flyout.png" width="320" alt="Fluent flyout tile with 5-hour and weekly quotas, token and cache telemetry" />
+<img src="docs/screenshots/flyout-tile.png" width="320" alt="Fluent flyout tile with 5-hour and weekly quotas, token and cache telemetry" />
 
 ![Taskbar widget, flyout and Usage Logger on Windows 11](docs/screenshots/overview.png)
 
