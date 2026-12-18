@@ -155,8 +155,8 @@ When finished, open the **`release/`** folder:
 ## Releasing
 
 1. Bump `"version"` in `package.json` (e.g. `1.2.1`) and add a Revision History entry below.
-2. Commit, then tag and push: `git tag v1.2.1 && git push origin v1.2.1`.
-3. The **Release** workflow checks the tag matches `package.json`, runs lint and tests, builds on Windows, and publishes the installer, portable `.exe` and `latest.yml` to GitHub Releases.
+2. Merge to `main`, then either open **Actions → Release → Run workflow**, or tag and push: `git tag v1.2.1 && git push origin v1.2.1`.
+3. The **Release** workflow runs lint and tests, builds on Windows, and publishes the installer, portable `.exe` and `latest.yml` to GitHub Releases as `v<version>` (a pushed tag must match `package.json`).
 
 Installed copies pick the update up automatically (downloaded in the background, applied on the next restart or via **Restart to Update** in the tray menu).
 

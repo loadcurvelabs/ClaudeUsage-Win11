@@ -1,8 +1,12 @@
 name: Release
 
-# Push a tag like v1.2.0 (matching package.json "version") to build, sign (if
-# certificate secrets are configured) and publish the installer to GitHub Releases.
+# Publishes the installer + portable .exe to GitHub Releases as v<package.json version>.
+# Start it either way:
+#   - Actions tab > Release > Run workflow (on main), or
+#   - push a tag like v1.2.0 that matches package.json "version".
+# Builds are signed when the Azure Artifact Signing (or .pfx) settings are configured.
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -21,6 +25,7 @@ jobs:
           cache: npm
 
       - name: Check tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           PKG_VERSION="v$(node -p "require('./package.json').version")"
