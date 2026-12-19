@@ -62,7 +62,7 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
   - **Manual GUI Calibration Fallback**: Anchor the widget to your exact Claude app percentage anytime.
 - **Rate-Limit-Safe Sync Engine**: Opening the flyout reads local cached state immediately (zero network requests). Background sync defaults to a conservative `15m` interval (`Manual`, `15m`, `30m`, `60m`), manual refreshes enforce a `60s` cooldown guard, and HTTP `429` responses automatically trigger backoff.
 - **Token & Prompt-Cache Telemetry**: Tracks Input, Output, Total, Cache Read, Cache Write, and Cache Hit Rate (`%`) with estimated plan quota savings across **Claude Fable 5.2**, **Claude Opus 5.5**, **Claude Sonnet 5.5**, and **Claude Haiku 5.5**.
-- **Claude Code Spinner & 4 Themes**: The taskbar widget, flyout and tray icon show Claude Code's working spinner (`· ✢ ✳ ✶ ✻ ✽`) while syncing and 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
+- **Claude Code Spinner & 4 Themes**: The taskbar widget, flyout and tray icon show Claude Code's working spinner (`· ✢ ✳ ✶ ✻ ✽`) while syncing, plus 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
 - **Local Timezone Native**: All reset timers, daily 7-day trend buckets, and session timestamps render in your Windows OS local timezone.
 
 ---
