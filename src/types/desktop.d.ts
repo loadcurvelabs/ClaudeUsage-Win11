@@ -15,6 +15,8 @@ export interface TrayUpdatePayload {
   statusLevel: StatusLevel;
   widgetPosition: 'left' | 'right';
   iconDataUrl?: string;
+  /** Claude Code spinner frames for the tray icon, shown while a sync runs. */
+  spinnerFrames?: string[];
 }
 
 export interface ClaudeAccountUsageResult {
@@ -30,6 +32,8 @@ export interface ClaudeAccountUsageResult {
   weeklyPercent?: number | null;
   weeklyResetAt?: number | null;
   fetchedAt?: number;
+  /** True when the main process answered from its 60s cache without a request. */
+  cached?: boolean;
 }
 
 export interface ClaudeAuthStatus {
@@ -45,7 +49,8 @@ export interface DesktopCommand {
     | 'set-widget-position'
     | 'account-connected'
     | 'account-disconnected'
-    | 'open-about';
+    | 'open-about'
+    | 'sync-state';
   payload?: unknown;
 }
 

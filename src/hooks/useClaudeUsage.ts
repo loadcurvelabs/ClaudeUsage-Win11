@@ -55,6 +55,16 @@ function isRunningInElectron(): boolean {
   return typeof window !== 'undefined' && Boolean(window.claudeWidgetDesktop?.isElectron);
 }
 
+/**
+ * In the desktop app every window (taskbar widget, flyout, logger) runs this hook.
+ * Only the taskbar widget window, which lives for the whole session, runs the
+ * startup and scheduled syncs; the others pick up results through localStorage.
+ */
+function isSyncLeaderWindow(): boolean {
+  if (!isRunningInElectron()) return true;
+  return new URLSearchParams(window.location.search).get('mode') === 'widget';
+}
+
 function loadInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -146,6 +156,8 @@ export function useClaudeUsage() {
   const [now, setNow] = useState<number>(() => Date.now());
   const [lastToast, setLastToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  // True while the main process is fetching usage for any window.
+  const [isRemoteSyncing, setIsRemoteSyncing] = useState(false);
   const [isConnectingAccount, setIsConnectingAccount] = useState(false);
   const [refreshCooldownUntil, setRefreshCooldownUntil] = useState<number>(0);
   const [refreshPulseKey, setRefreshPulseKey] = useState<number>(0);
@@ -303,13 +315,24 @@ export function useClaudeUsage() {
     showToast('Disconnected local Claude account session');
   }, [showToast, triggerRefreshPulse]);
 
-  // On Electron startup, automatically pull real local Claude Code logs + authorized account usage once
+  // On Electron startup, pull local Claude Code logs + authorized account usage once (sync leader only)
   useEffect(() => {
-    if (isRunningInElectron()) {
+    if (isRunningInElectron() && isSyncLeaderWindow()) {
       void syncLocalLogs(true);
       void syncAccountUsage(true);
     }
   }, [syncAccountUsage, syncLocalLogs]);
+
+  // Mirror the main process's "sync in progress" state so every window shows the spinner
+  useEffect(() => {
+    const api = window.claudeWidgetDesktop;
+    if (!api?.onCommand) return;
+    return api.onCommand(({ command, payload }) => {
+      if (command === 'sync-state' && payload && typeof payload === 'object') {
+        setIsRemoteSyncing(Boolean((payload as { syncing?: boolean }).syncing));
+      }
+    });
+  }, []);
 
   // Local 1-second clock ONLY updates local UI countdowns & Windows taskbar clock (zero data pulls)
   useEffect(() => {
@@ -319,7 +342,7 @@ export function useClaudeUsage() {
 
   // Conservative scheduled background sync (disabled when syncIntervalMinutes === 0)
   useEffect(() => {
-    if (state.syncIntervalMinutes === 0) return;
+    if (state.syncIntervalMinutes === 0 || !isSyncLeaderWindow()) return;
     const intervalMs = state.syncIntervalMinutes * 60_000;
     const id = window.setInterval(() => {
       if (isRunningInElectron()) {
@@ -429,19 +452,23 @@ export function useClaudeUsage() {
 
     setIsSyncing(true);
     setRefreshCooldownUntil(current + MANUAL_REFRESH_COOLDOWN_MS);
-    window.setTimeout(() => {
-      if (isRunningInElectron()) {
-        void (async () => {
+    if (isRunningInElectron()) {
+      // The main process keeps the spinner visible and coalesces requests across windows.
+      void (async () => {
+        try {
           const syncedAccount = await syncAccountUsage(false);
           await syncLocalLogs(syncedAccount);
+        } finally {
           setIsSyncing(false);
-        })();
-      } else {
-        setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
-        setIsSyncing(false);
-        triggerRefreshPulse();
-        showToast('Usage snapshot refreshed (60s cooldown active)');
-      }
+        }
+      })();
+      return;
+    }
+    window.setTimeout(() => {
+      setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
+      setIsSyncing(false);
+      triggerRefreshPulse();
+      showToast('Usage snapshot refreshed (60s cooldown active)');
     }, 850);
   }, [isSyncing, refreshCooldownUntil, showToast, syncAccountUsage, syncLocalLogs, triggerRefreshPulse]);
 
@@ -806,7 +833,7 @@ export function useClaudeUsage() {
     dataSource: state.dataSource,
     syncIntervalMinutes: state.syncIntervalMinutes,
     lastSyncedAt: state.lastSyncedAt,
-    isSyncing,
+    isSyncing: isSyncing || isRemoteSyncing,
     isConnectingAccount,
     refreshPulseKey,
     cooldownRemainingSec,

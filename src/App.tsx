@@ -9,7 +9,7 @@ import { formatTokens, PLAN_ORDER, PLANS, THEME_ORDER, THEMES } from './data/pla
 import { useClaudeUsage } from './hooks/useClaudeUsage';
 import { PlanId } from './types/claude';
 import type { ClaudeAccountUsageResult } from './types/desktop';
-import { renderTrayIconDataUrl } from './utils/trayIconCanvas';
+import { renderTrayIconDataUrl, renderTraySpinnerFrames } from './utils/trayIconCanvas';
 import WALLPAPER_URL from './assets/images/win11_dark_wallpaper_1796847491810.jpg';
 
 function getDesktopMode(): 'widget' | 'tray' | 'logger' | null {
@@ -84,11 +84,9 @@ export default function App() {
     const api = window.claudeWidgetDesktop;
     if (!api) return;
 
-    const iconDataUrl = renderTrayIconDataUrl(
-      metrics.primaryTaskbarPercent,
-      metrics.primaryStatusLevel,
-      isSyncing
-    );
+    // The main process animates the tray with spinnerFrames while a sync runs.
+    const iconDataUrl = renderTrayIconDataUrl(metrics.primaryTaskbarPercent, metrics.primaryStatusLevel);
+    const spinnerFrames = renderTraySpinnerFrames(metrics.primaryTaskbarPercent, metrics.primaryStatusLevel);
 
     api.updateTray({
       percent: metrics.primaryTaskbarPercent,
@@ -99,10 +97,10 @@ export default function App() {
       statusLevel: metrics.primaryStatusLevel,
       widgetPosition,
       iconDataUrl,
+      spinnerFrames,
     });
   }, [
     activePlan,
-    isSyncing,
     metrics.plan.name,
     metrics.primaryStatusLevel,
     metrics.primaryTaskbarPercent,
