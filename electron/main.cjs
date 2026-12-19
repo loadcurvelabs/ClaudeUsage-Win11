@@ -15,6 +15,7 @@ const {
   pickActiveOrg,
   detectPlanFromMeta,
   parseRetryAfterSeconds,
+  createUsageFetchGate,
 } = require('./usage-core.cjs');
 const { initAutoUpdater, buildUpdateMenuItems } = require('./updater.cjs');
 
@@ -236,6 +237,42 @@ async function fetchAuthorizedAccountUsage() {
   return { ok: false, reason: 'not-signed-in' };
 }
 
+// ---------------------------------------------------------------------------
+// Single owner for account-usage requests.
+// Every window goes through this gate, so the app sends at most one request at a
+// time and at most one per minute to Claude, however many windows are open.
+// ---------------------------------------------------------------------------
+const MIN_ACCOUNT_FETCH_INTERVAL_MS = 60_000;
+const MIN_SYNC_INDICATOR_MS = 1_200;
+let syncIndicatorStartedAt = 0;
+let syncIndicatorTimer = null;
+
+function setSyncIndicator(active) {
+  if (syncIndicatorTimer) {
+    clearTimeout(syncIndicatorTimer);
+    syncIndicatorTimer = null;
+  }
+  if (active) {
+    syncIndicatorStartedAt = Date.now();
+    broadcastCommand('sync-state', { syncing: true });
+    startTraySpinner();
+    return;
+  }
+  // Keep the indicator up long enough to be seen, even for instant results.
+  const remaining = Math.max(0, MIN_SYNC_INDICATOR_MS - (Date.now() - syncIndicatorStartedAt));
+  syncIndicatorTimer = setTimeout(() => {
+    syncIndicatorTimer = null;
+    broadcastCommand('sync-state', { syncing: false });
+    stopTraySpinner();
+  }, remaining);
+}
+
+const accountUsageGate = createUsageFetchGate(() => fetchAuthorizedAccountUsage(), {
+  minIntervalMs: MIN_ACCOUNT_FETCH_INTERVAL_MS,
+  onStart: () => setSyncIndicator(true),
+  onEnd: () => setSyncIndicator(false),
+});
+
 function openClaudeConnectWindow() {
   return new Promise((resolve) => {
     if (authWindow && !authWindow.isDestroyed()) {
@@ -272,6 +309,7 @@ function openClaudeConnectWindow() {
 
     const tryVerifyLogin = async () => {
       if (settled || checking) return;
+      if (Date.now() < apiRateLimitUntilMs) return;
       checking = true;
       try {
         const hasCookie = await hasClaudeWebSessionCookie();
@@ -333,6 +371,7 @@ async function disconnectClaudeAccount() {
     const authSession = session.fromPartition(CLAUDE_AUTH_PARTITION);
     await authSession.clearStorageData();
     apiRateLimitUntilMs = 0;
+    accountUsageGate.reset();
     broadcastCommand('account-disconnected');
     return { ok: true };
   } catch (err) {
@@ -618,6 +657,49 @@ function broadcastCommand(command, payload) {
   }
 }
 
+/** Sends a command to the one window that owns syncing (the taskbar widget, else the flyout). */
+function sendToSyncLeader(command, payload) {
+  const target = [widgetWindow, flyoutWindow].find((win) => win && !win.isDestroyed());
+  if (target) {
+    target.webContents.send('claude-widget:command', { command, payload });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tray icon spinner: cycles the Claude Code glyph frames (rendered by the UI and
+// sent with tray updates) while a sync is running, then restores the % badge.
+// ---------------------------------------------------------------------------
+const TRAY_SPINNER_SEQUENCE = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1];
+const TRAY_SPINNER_STEP_MS = 110;
+let traySpinnerFrames = [];
+let traySpinnerTimer = null;
+let trayStaticImage = null;
+
+function startTraySpinner() {
+  if (!tray || traySpinnerTimer || traySpinnerFrames.length === 0) return;
+  let step = 0;
+  const frameAt = (i) => traySpinnerFrames[TRAY_SPINNER_SEQUENCE[i] % traySpinnerFrames.length];
+  tray.setImage(frameAt(0));
+  traySpinnerTimer = setInterval(() => {
+    step = (step + 1) % TRAY_SPINNER_SEQUENCE.length;
+    if (tray) tray.setImage(frameAt(step));
+  }, TRAY_SPINNER_STEP_MS);
+}
+
+function stopTraySpinner() {
+  if (traySpinnerTimer) {
+    clearInterval(traySpinnerTimer);
+    traySpinnerTimer = null;
+  }
+  if (tray && trayStaticImage) tray.setImage(trayStaticImage);
+}
+
+function toTrayImage(dataUrl) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return null;
+  const img = nativeImage.createFromDataURL(dataUrl);
+  return img.isEmpty() ? null : img.resize({ width: 16, height: 16 });
+}
+
 function buildAppMenu() {
   const loginSettings = app.getLoginItemSettings();
   return Menu.buildFromTemplate([
@@ -636,7 +718,7 @@ function buildAppMenu() {
     },
     {
       label: 'Refresh Snapshot (60s guard)',
-      click: () => broadcastCommand('manual-sync'),
+      click: () => sendToSyncLeader('manual-sync'),
     },
     {
       label: 'Connect Claude Account...',
@@ -807,14 +889,14 @@ ipcMain.on('claude-widget:update-tray', (_event, data) => {
     `${lastTrayState.planName} — ${lastTrayState.percent}% (${lastTrayState.windowLabel}) · ${lastTrayState.tokenLabel}`
   );
 
-  if (
-    typeof data.iconDataUrl === 'string' &&
-    data.iconDataUrl.startsWith('data:image/png;base64,')
-  ) {
-    const img = nativeImage.createFromDataURL(data.iconDataUrl);
-    if (!img.isEmpty()) {
-      tray.setImage(img.resize({ width: 16, height: 16 }));
-    }
+  const staticImage = toTrayImage(data.iconDataUrl);
+  if (staticImage) {
+    trayStaticImage = staticImage;
+    if (!traySpinnerTimer) tray.setImage(staticImage);
+  }
+  if (Array.isArray(data.spinnerFrames)) {
+    const frames = data.spinnerFrames.map(toTrayImage).filter(Boolean);
+    if (frames.length > 0) traySpinnerFrames = frames;
   }
 
   rebuildTrayMenu();
@@ -877,5 +959,5 @@ ipcMain.handle('claude-widget:disconnect-claude-account', () => {
 });
 
 ipcMain.handle('claude-widget:fetch-account-usage', () => {
-  return fetchAuthorizedAccountUsage();
+  return accountUsageGate.get();
 });

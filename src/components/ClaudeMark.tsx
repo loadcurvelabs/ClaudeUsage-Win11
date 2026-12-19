@@ -17,14 +17,25 @@ interface ClaudeCodeSpinnerProps {
   className?: string;
 }
 
-const LOOP_SEQUENCE = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1];
+/**
+ * The exact glyphs Claude Code's "working" prompt cycles through, in order.
+ * U+FE0E forces text (not emoji) presentation on Windows.
+ */
+export const CLAUDE_CODE_SPINNER_GLYPHS = ['·', '✢', '✳\uFE0E', '✶', '✻', '✽'];
+/** Claude Code plays the glyphs forward, then back again. */
+export const CLAUDE_CODE_SPINNER_SEQUENCE = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1];
+export const CLAUDE_CODE_SPINNER_STEP_MS = 120;
+/** Font stack with good coverage of the Dingbats block on Windows, macOS and Linux. */
+export const CLAUDE_CODE_GLYPH_FONT = '"Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", "Noto Sans Symbols 2", sans-serif';
+
+const LOOP_SEQUENCE = CLAUDE_CODE_SPINNER_SEQUENCE;
 const PULSE_SEQUENCE = [0, 1, 2, 3, 4, 5, 4, 5];
-const STEP_MS = 85;
+const STEP_MS = CLAUDE_CODE_SPINNER_STEP_MS;
 
 /**
- * Replicates the stepped Claude Code CLI command-prompt indicator
- * (`· ✢ ✳ ✶ ✻ ✽ ✻ ✶ ✳ ✢`) using crisp vector glyphs so it renders
- * identically across all platforms without font-fallback jitter.
+ * The Claude Code "working" indicator: the same Unicode glyphs
+ * (`· ✢ ✳ ✶ ✻ ✽ ✻ ✶ ✳ ✢`) at the same pace, drawn as centred SVG text
+ * in a fixed box so swapping glyphs never shifts the layout.
  */
 export const ClaudeCodeSpinner: React.FC<ClaudeCodeSpinnerProps> = ({
   active = false,
@@ -99,71 +110,18 @@ export const ClaudeCodeSpinner: React.FC<ClaudeCodeSpinnerProps> = ({
 
 function ClaudeGlyphFrame({ frame, className }: { frame: number; className: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-hidden="true"
-    >
-      {/* Frame 0: · (compact center dot) */}
-      {frame === 0 && <circle cx="12" cy="12" r="2.3" fill="currentColor" />}
-
-      {/* Frame 1: ✢ (delicate 4-point teardrop cross) */}
-      {frame === 1 && (
-        <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-          <line x1="12" y1="6.2" x2="12" y2="17.8" />
-          <line x1="6.2" y1="12" x2="17.8" y2="12" />
-          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
-        </g>
-      )}
-
-      {/* Frame 2: ✳ (crisp 8-spoked asterisk) */}
-      {frame === 2 && (
-        <g stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-          <line x1="12" y1="4.4" x2="12" y2="19.6" />
-          <line x1="4.4" y1="12" x2="19.6" y2="12" />
-          <line x1="6.6" y1="6.6" x2="17.4" y2="17.4" />
-          <line x1="17.4" y1="6.6" x2="6.6" y2="17.4" />
-        </g>
-      )}
-
-      {/* Frame 3: ✶ (sharp 6-point star) */}
-      {frame === 3 && (
-        <g stroke="currentColor" strokeWidth="2.0" strokeLinecap="round">
-          <line x1="12" y1="3.4" x2="12" y2="20.6" />
-          <line x1="4.5" y1="7.7" x2="19.5" y2="16.3" />
-          <line x1="19.5" y1="7.7" x2="4.5" y2="16.3" />
-          <circle cx="12" cy="12" r="2.0" fill="currentColor" stroke="none" />
-        </g>
-      )}
-
-      {/* Frame 4: ✻ (bold 6-petal asterisk bloom) */}
-      {frame === 4 && (
-        <g stroke="currentColor" strokeWidth="2.45" strokeLinecap="round">
-          <line x1="12" y1="3.2" x2="12" y2="20.8" />
-          <line x1="4.4" y1="7.6" x2="19.6" y2="16.4" />
-          <line x1="19.6" y1="7.6" x2="4.4" y2="16.4" />
-          <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
-        </g>
-      )}
-
-      {/* Frame 5: ✽ (full 8-petal Claude Code starburst mark) */}
-      {frame === 5 && (
-        <g>
-          <g stroke="currentColor" strokeWidth="2.15" strokeLinecap="round">
-            <line x1="12" y1="2.6" x2="12" y2="8.2" />
-            <line x1="12" y1="15.8" x2="12" y2="21.4" />
-            <line x1="2.6" y1="12" x2="8.2" y2="12" />
-            <line x1="15.8" y1="12" x2="21.4" y2="12" />
-            <line x1="5.3" y1="5.3" x2="9.3" y2="9.3" />
-            <line x1="14.7" y1="14.7" x2="18.7" y2="18.7" />
-            <line x1="18.7" y1="5.3" x2="14.7" y2="9.3" />
-            <line x1="9.3" y1="14.7" x2="5.3" y2="18.7" />
-          </g>
-          <circle cx="12" cy="12" r="2.3" fill="currentColor" />
-        </g>
-      )}
+    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
+      <text
+        x="12"
+        y="12.5"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="22"
+        fontFamily={CLAUDE_CODE_GLYPH_FONT}
+        fill="currentColor"
+      >
+        {CLAUDE_CODE_SPINNER_GLYPHS[frame] ?? CLAUDE_CODE_SPINNER_GLYPHS[5]}
+      </text>
     </svg>
   );
 }

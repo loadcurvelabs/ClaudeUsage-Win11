@@ -1,4 +1,5 @@
 import { StatusLevel } from '../types/claude';
+import { CLAUDE_CODE_GLYPH_FONT, CLAUDE_CODE_SPINNER_GLYPHS } from '../components/ClaudeMark';
 
 /**
  * Renders a crisp 32x32 HiDPI PNG badge for the Windows 11 System Tray icon
@@ -7,8 +8,9 @@ import { StatusLevel } from '../types/claude';
 export function renderTrayIconDataUrl(
   percent: number,
   statusLevel: StatusLevel,
-  isSyncing: boolean
+  spinnerFrame: number | null = null
 ): string | undefined {
+  const isSyncing = spinnerFrame !== null;
   if (typeof document === 'undefined') return undefined;
 
   const size = 32;
@@ -56,8 +58,8 @@ export function renderTrayIconDataUrl(
   ctx.textBaseline = 'middle';
 
   if (isSyncing) {
-    ctx.font = '700 18px "Segoe UI", sans-serif';
-    ctx.fillText('✽', size / 2, 13);
+    ctx.font = `20px ${CLAUDE_CODE_GLYPH_FONT}`;
+    ctx.fillText(CLAUDE_CODE_SPINNER_GLYPHS[spinnerFrame] ?? CLAUDE_CODE_SPINNER_GLYPHS[5], size / 2, 13);
   } else {
     const text = clamped >= 100 ? '99+' : String(clamped);
     ctx.font =
@@ -68,4 +70,14 @@ export function renderTrayIconDataUrl(
   }
 
   return canvas.toDataURL('image/png');
+}
+
+/** The six Claude Code spinner frames as tray icons, in glyph order. */
+export function renderTraySpinnerFrames(percent: number, statusLevel: StatusLevel): string[] {
+  const frames: string[] = [];
+  for (let i = 0; i < CLAUDE_CODE_SPINNER_GLYPHS.length; i++) {
+    const url = renderTrayIconDataUrl(percent, statusLevel, i);
+    if (url) frames.push(url);
+  }
+  return frames;
 }

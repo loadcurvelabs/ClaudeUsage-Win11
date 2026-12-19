@@ -373,6 +373,55 @@ function parseRetryAfterSeconds(headerValue, nowMs = Date.now()) {
   return 600;
 }
 
+
+/**
+ * Wraps the account-usage fetch so the whole app makes at most one request at a
+ * time and at most one per `minIntervalMs`, no matter how many windows ask:
+ *  - concurrent callers share the in-flight request;
+ *  - callers inside the interval get the last result (marked `cached: true`).
+ */
+function createUsageFetchGate(fetchFn, opts = {}) {
+  const minIntervalMs = opts.minIntervalMs ?? 60_000;
+  const now = opts.now ?? Date.now;
+  const onStart = opts.onStart ?? (() => {});
+  const onEnd = opts.onEnd ?? (() => {});
+  let inFlight = null;
+  let last = null;
+
+  function get() {
+    if (inFlight) return inFlight;
+    if (last && now() - last.at < minIntervalMs) {
+      return Promise.resolve({ ...last.result, cached: true });
+    }
+    inFlight = (async () => {
+      onStart();
+      try {
+        const result = await fetchFn();
+        last = { at: now(), result };
+        return result;
+      } catch (err) {
+        const result = {
+          ok: false,
+          reason: 'network-error',
+          message: err instanceof Error ? err.message : 'Request failed',
+        };
+        last = { at: now(), result };
+        return result;
+      } finally {
+        inFlight = null;
+        onEnd();
+      }
+    })();
+    return inFlight;
+  }
+
+  function reset() {
+    last = null;
+  }
+
+  return { get, reset };
+}
+
 module.exports = {
   SEVEN_DAYS_MS,
   mapModelName,
@@ -385,4 +434,5 @@ module.exports = {
   normalizeUsageResponse,
   pickActiveOrg,
   parseRetryAfterSeconds,
+  createUsageFetchGate,
 };

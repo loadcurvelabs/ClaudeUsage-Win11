@@ -1164,13 +1164,24 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
         </div>
 
         <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--cw-text-faint)]">
-          <span>
-            {formatSyncAgo(now, lastSyncedAt)}
-            <span className="mx-1.5">·</span>
-            {syncIntervalMinutes === 0
-              ? 'Manual pull'
-              : `Next ${nextSyncInMin}m`}
-          </span>
+          {isSyncing ? (
+            <span
+              className="inline-flex items-center gap-1 font-medium"
+              style={{ color: 'var(--cw-accent-soft)' }}
+              role="status"
+            >
+              <ClaudeCodeSpinner active className="h-[13px] w-[13px]" />
+              Syncing…
+            </span>
+          ) : (
+            <span>
+              {formatSyncAgo(now, lastSyncedAt)}
+              <span className="mx-1.5">·</span>
+              {syncIntervalMinutes === 0
+                ? 'Manual pull'
+                : `Next ${nextSyncInMin}m`}
+            </span>
+          )}
           <span>
             {liveAccountUsage ? (
               <span style={{ color: 'var(--cw-nominal-icon)' }}>

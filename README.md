@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.2.0-cc785c)
+![Version](https://img.shields.io/badge/version-1.2.1-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -62,7 +62,7 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
   - **Manual GUI Calibration Fallback**: Anchor the widget to your exact Claude app percentage anytime.
 - **Rate-Limit-Safe Sync Engine**: Opening the flyout reads local cached state immediately (zero network requests). Background sync defaults to a conservative `15m` interval (`Manual`, `15m`, `30m`, `60m`), manual refreshes enforce a `60s` cooldown guard, and HTTP `429` responses automatically trigger backoff.
 - **Token & Prompt-Cache Telemetry**: Tracks Input, Output, Total, Cache Read, Cache Write, and Cache Hit Rate (`%`) with estimated plan quota savings across **Claude Fable 5.2**, **Claude Opus 5.5**, **Claude Sonnet 5.5**, and **Claude Haiku 5.5**.
-- **Claude Code CLI Spinner & 4 Themes**: Features the stepped Claude Code CLI glyph refresh indicator (`· ✢ ✳ ✶ ✻ ✽`) and 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
+- **Claude Code Spinner & 4 Themes**: The taskbar widget, flyout and tray icon show Claude Code's working spinner (`· ✢ ✳ ✶ ✻ ✽`) while syncing and 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
 - **Local Timezone Native**: All reset timers, daily 7-day trend buckets, and session timestamps render in your Windows OS local timezone.
 
 ---
@@ -160,6 +160,10 @@ When finished, open the **`release/`** folder:
 ---
 
 ## Revision History
+
+### `v1.2.1` — 2026-12-19
+- **Fewer Claude API requests**: Only the taskbar widget window runs the startup and scheduled syncs; the flyout and Usage Logger reuse its results. All account-usage requests go through one gate in the main process, so the app sends at most one request at a time and at most one per minute, however many windows are open. The tray menu's **Refresh Snapshot** now triggers one sync instead of one per window. Sign-in verification respects the rate-limit backoff.
+- **Claude Code spinner**: The refresh indicator now uses the exact glyphs and pacing of Claude Code's working prompt (`· ✢ ✳ ✶ ✻ ✽`), plays on every sync (scheduled or manual) in the taskbar widget, flyout and tray icon, and stays up for at least 1.2 seconds so it is visible. The flyout footer shows *Syncing…* while it runs.
 
 ### `v1.2.0` — 2026-12-18
 - **Reliability**: Hardened parsing of Claude's usage responses (alternate key names, nested containers, numeric strings, epoch timestamps, HTTP-date `Retry-After`) and added clear *schema changed*, *expired Claude Code login* and *network error* messages instead of falling back to "not signed in".
