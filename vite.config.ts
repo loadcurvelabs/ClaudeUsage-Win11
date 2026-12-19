@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
+import { thirdPartyLicenses } from './scripts/third-party-licenses.mjs';
 
 export default defineConfig(() => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8'));
@@ -13,7 +14,15 @@ export default defineConfig(() => {
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      thirdPartyLicenses({
+        projectRoot: import.meta.dirname,
+        appName: 'Claude Usage Widget',
+        extraPackages: ['tailwindcss'],
+      }),
+    ],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

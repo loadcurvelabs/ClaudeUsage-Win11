@@ -142,11 +142,13 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 │   ├── lib/usageMath.ts    # Pure token/cache aggregation and weekly reset maths
 │   ├── types/              # TypeScript interfaces & Electron desktop bridge declarations
 │   └── utils/trayIconCanvas.ts # HiDPI dynamic percentage PNG generator for the Windows tray icon
+├── scripts/third-party-licenses.mjs # Build step that writes the bundled open-source licence notices
 ├── tests/                  # Vitest unit tests
 ├── docs/screenshots/       # README screenshots (not bundled into the app)
 ├── .github/workflows/      # CI and release builds
 ├── electron-builder.yml    # Windows NSIS & Portable .exe packaging configuration
 ├── WINDOWS_BUILD.md        # Condensed PowerShell build cheat sheet
+├── LICENSE                 # MIT licence
 └── package.json
 ```
 
@@ -156,6 +158,16 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 
 - **Undocumented usage endpoints**: Live percentages come from `claude.ai/api/organizations/{org}/usage` and `api.anthropic.com/api/oauth/usage`. Neither is a public, documented API, so Anthropic may change them without notice. If the format changes, the app shows *"Claude changed its usage format"* and keeps working from local `.claude` logs and manual calibration.
 - **Plan quotas are estimates** when running from local logs alone. Connect your Claude account or calibrate manually for exact numbers.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE). Copyright © 2026 Intelliwan Ltd, trading as Loadcurve Labs.
+
+The app bundles open-source components (React, Lucide icons, Tailwind CSS, electron-updater, and the DM Sans, Plus Jakarta Sans and JetBrains Mono fonts) under their own licences. `npm run build` writes their full licence texts to `dist/third-party-licenses.txt`, which ships with the app and opens from **About & Privacy → Open-source licences** in the Usage Logger. Electron and Chromium licences are installed next to the app as `LICENSE.electron.txt` and `LICENSES.chromium.html`.
+
+Claude Usage Widget is an independent project and is not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic, PBC.
 
 ---
 

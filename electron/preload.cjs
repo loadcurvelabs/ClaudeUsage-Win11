@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('claudeWidgetDesktop', {
   openLogger() {
     ipcRenderer.send('claude-widget:open-logger');
   },
+  openLicenses() {
+    ipcRenderer.send('claude-widget:open-licenses');
+  },
   hideFlyout() {
     ipcRenderer.send('claude-widget:hide-flyout');
   },
