@@ -396,6 +396,7 @@ let tray = null;
 let widgetWindow = null;
 let flyoutWindow = null;
 let loggerWindow = null;
+let licensesWindow = null;
 let taskbarWidgetVisible = true;
 let keepOnTopTimer = null;
 
@@ -626,6 +627,41 @@ function openLoggerWindow() {
 
   loggerWindow.on('closed', () => {
     loggerWindow = null;
+  });
+}
+
+function openLicensesWindow() {
+  if (licensesWindow && !licensesWindow.isDestroyed()) {
+    licensesWindow.show();
+    licensesWindow.focus();
+    return;
+  }
+
+  licensesWindow = new BrowserWindow({
+    width: 760,
+    height: 640,
+    title: 'Third-party licences',
+    autoHideMenuBar: true,
+    backgroundColor: '#ffffff',
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  licensesWindow.removeMenu();
+  // Plain text only: block any navigation away from the notices file.
+  licensesWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  licensesWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  if (isDev) {
+    licensesWindow.loadURL(`${DEV_URL}/third-party-licenses.txt`);
+  } else {
+    licensesWindow.loadFile(path.join(__dirname, '..', 'dist', 'third-party-licenses.txt'));
+  }
+
+  licensesWindow.on('closed', () => {
+    licensesWindow = null;
   });
 }
 
@@ -915,6 +951,10 @@ ipcMain.on('claude-widget:show-widget-menu', (event) => {
 
 ipcMain.on('claude-widget:open-logger', () => {
   openLoggerWindow();
+});
+
+ipcMain.on('claude-widget:open-licenses', () => {
+  openLicensesWindow();
 });
 
 ipcMain.on('claude-widget:hide-flyout', () => {

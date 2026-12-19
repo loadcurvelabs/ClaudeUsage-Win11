@@ -59,6 +59,7 @@ export interface ClaudeWidgetDesktopAPI {
   updateTray: (payload: TrayUpdatePayload) => void;
   toggleFlyout: () => void;
   openLogger: () => void;
+  openLicenses: () => void;
   hideFlyout: () => void;
   showWidgetContextMenu: () => void;
   windowAction: (action: 'minimize' | 'maximize' | 'close') => void;
