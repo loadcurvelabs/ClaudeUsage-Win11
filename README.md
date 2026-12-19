@@ -86,12 +86,12 @@ npm ci
 npm run desktop:build
 ```
 
-When finished, open the **`release/`** folder:
+When finished, open the **`release/`** folder. `<version>` is the `version` in `package.json`:
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-1.2.0.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-1.2.0.exe` | Standalone portable executable—run directly with no installation |
+| `Claude Usage Widget-Setup-<version>.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Claude Usage Widget-Portable-<version>.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 
