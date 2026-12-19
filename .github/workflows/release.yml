@@ -38,17 +38,20 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-      # GitHub only publishes releases for an existing tag. Manual runs create it here.
-      - name: Create version tag (manual runs)
-        if: github.event_name == 'workflow_dispatch'
+      # Create the tag (manual runs) and the release up front. electron-builder then
+      # uploads into this one release instead of racing to create one per target.
+      - name: Create version tag and release
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v$(node -p "require('./package.json').version")"
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "Tag $TAG already exists"
-          else
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
             git tag "$TAG"
             git push origin "$TAG"
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes "Claude Usage Widget $TAG for Windows 11 (x64)."
           fi
 
       - name: Build and publish to GitHub Releases
