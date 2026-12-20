@@ -38,8 +38,10 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-      # Create the tag (manual runs) and the release up front. electron-builder then
-      # uploads into this one release instead of racing to create one per target.
+      # Create the tag (manual runs) and a draft release up front. electron-builder then
+      # uploads into this one draft instead of racing to create one per target. The
+      # release is published only after every file is uploaded, because a published
+      # release is immutable and no longer accepts uploads.
       - name: Create version tag and release
         shell: bash
         env:
@@ -51,7 +53,7 @@ jobs:
             git push origin "$TAG"
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes "Claude Usage Widget $TAG for Windows 11 (x64)."
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Claude Usage Widget $TAG for Windows 11 (x64)."
           fi
 
       - name: Build and publish to GitHub Releases
@@ -71,3 +73,13 @@ jobs:
           # Alternative: a .pfx code-signing certificate (base64) and password.
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release edit "$TAG" --draft=false --latest
+          fi
