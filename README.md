@@ -173,6 +173,12 @@ Claude Usage Widget is an independent project and is not affiliated with or endo
 
 ## Revision History
 
+### `v1.2.2` — 2026-12-20
+- **Open-source licences**: Builds now ship `third-party-licenses.txt` with the full licence text of every bundled component (React, Lucide icons, Tailwind CSS, electron-updater and the bundled fonts). Open it from **About & Privacy → Open-source licences** in the Usage Logger.
+- **About & Privacy**: Now states that the app is an independent project, not affiliated with or endorsed by Anthropic.
+- **Licence**: The project is released under the MIT License.
+- **Build**: The Release workflow creates the GitHub release before uploading build files, so each version is published as a single release. README build instructions use a `<version>` placeholder for output file names.
+
 ### `v1.2.1` — 2026-12-19
 - **Fewer Claude API requests**: Only the taskbar widget window runs the startup and scheduled syncs; the flyout and Usage Logger reuse its results. All account-usage requests go through one gate in the main process, so the app sends at most one request at a time and at most one per minute, however many windows are open. The tray menu's **Refresh Snapshot** now triggers one sync instead of one per window. Sign-in verification respects the rate-limit backoff.
 - **Claude Code spinner**: The refresh indicator now uses the exact glyphs and pacing of Claude Code's working prompt (`· ✢ ✳ ✶ ✻ ✽`), plays on every sync (scheduled or manual) in the taskbar widget, flyout and tray icon, and stays up for at least 1.2 seconds so it is visible. The flyout footer shows *Syncing…* while it runs.
