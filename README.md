@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.2.3-cc785c)
+![Version](https://img.shields.io/badge/version-1.2.4-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -172,6 +172,9 @@ Claude Usage Widget is an independent project and is not affiliated with or endo
 ---
 
 ## Revision History
+
+### `v1.2.4` — 2026-12-20
+- **Flyout fit**: In the Terminal theme the quick-log row at the bottom of the flyout no longer runs past the edge. It wraps instead, so the flyout has no horizontal scrollbar and the Usage Logger link is fully visible.
 
 ### `v1.2.3` — 2026-12-20
 - **Release fix**: The Release workflow uploads build files into a draft release and publishes it once every file is in place. The `v1.2.2` release was published without its installer and portable `.exe`; `v1.2.3` contains the same changes.
