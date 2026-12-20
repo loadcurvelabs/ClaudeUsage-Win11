@@ -7,6 +7,9 @@ files:
   - dist/**/*
   - electron/**/*
   - package.json
+# koffi's native binary (used for fullscreen detection) must sit outside app.asar to load.
+asarUnpack:
+  - node_modules/@koromix/**
 # Auto-update feed. `npm run desktop:release` (or the Release workflow) uploads
 # the installer + latest.yml here; installed copies check it for updates.
 publish:

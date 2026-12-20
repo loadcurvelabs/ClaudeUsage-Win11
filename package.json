@@ -47,6 +47,7 @@
     "url": "https://github.com/loadcurvelabs/ClaudeUsage-Win11.git"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.5.1"
   }
 }

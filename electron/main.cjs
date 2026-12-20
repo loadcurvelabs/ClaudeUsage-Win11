@@ -29,6 +29,7 @@ const {
   pickAccountFailure,
 } = require('./usage-core.cjs');
 const { initAutoUpdater, buildUpdateMenuItems } = require('./updater.cjs');
+const { createFullscreenDetector } = require('./fullscreen.cjs');
 
 function claudeConfigRoots() {
   return [
@@ -406,6 +407,13 @@ let loggerWindow = null;
 let licensesWindow = null;
 let taskbarWidgetVisible = true;
 let keepOnTopTimer = null;
+// The widget re-raises itself above the taskbar every KEEP_ON_TOP_MS. While a
+// fullscreen app is in front on the primary display it hides instead, and only
+// checks for the fullscreen app to close every FULLSCREEN_CHECK_MS.
+const KEEP_ON_TOP_MS = 300;
+const FULLSCREEN_CHECK_MS = 1000;
+let fullscreenAppActive = false;
+let isFullscreenAppActive = null;
 
 let lastTrayState = {
   percent: 0,
@@ -499,10 +507,14 @@ function positionFlyoutNearAnchor() {
 
 let lastFlyoutBlurHideAt = 0;
 
+function shouldShowTaskbarWidget() {
+  return taskbarWidgetVisible && !fullscreenAppActive;
+}
+
 function reassertTaskbarWidgetOnTop(withFollowUps = false) {
-  if (!widgetWindow || widgetWindow.isDestroyed() || !taskbarWidgetVisible) return;
+  if (!widgetWindow || widgetWindow.isDestroyed() || !shouldShowTaskbarWidget()) return;
   const lift = () => {
-    if (!widgetWindow || widgetWindow.isDestroyed() || !taskbarWidgetVisible) return;
+    if (!widgetWindow || widgetWindow.isDestroyed() || !shouldShowTaskbarWidget()) return;
     widgetWindow.setAlwaysOnTop(true, 'screen-saver');
     widgetWindow.moveTop();
   };
@@ -512,6 +524,44 @@ function reassertTaskbarWidgetOnTop(withFollowUps = false) {
     setTimeout(lift, 30);
     setTimeout(lift, 110);
   }
+}
+
+/** Shows or hides the widget to match the user's setting and any fullscreen app. */
+function applyTaskbarWidgetVisibility() {
+  if (!widgetWindow || widgetWindow.isDestroyed()) return;
+  if (shouldShowTaskbarWidget()) {
+    positionTaskbarWidget();
+    widgetWindow.showInactive();
+    reassertTaskbarWidgetOnTop(false);
+  } else if (widgetWindow.isVisible()) {
+    widgetWindow.hide();
+  }
+}
+
+function stopKeepOnTopLoop() {
+  if (keepOnTopTimer) clearTimeout(keepOnTopTimer);
+  keepOnTopTimer = null;
+}
+
+function keepOnTopTick() {
+  keepOnTopTimer = null;
+  if (!widgetWindow || widgetWindow.isDestroyed()) return;
+  if (!taskbarWidgetVisible) {
+    // Turned off from the tray menu: nothing to raise, so just idle slowly.
+    keepOnTopTimer = setTimeout(keepOnTopTick, FULLSCREEN_CHECK_MS);
+    return;
+  }
+  const fullscreen = isFullscreenAppActive ? isFullscreenAppActive() : false;
+  if (fullscreen !== fullscreenAppActive) {
+    fullscreenAppActive = fullscreen;
+    applyTaskbarWidgetVisibility();
+  } else if (!fullscreenAppActive) {
+    reassertTaskbarWidgetOnTop(false);
+  }
+  keepOnTopTimer = setTimeout(
+    keepOnTopTick,
+    fullscreenAppActive ? FULLSCREEN_CHECK_MS : KEEP_ON_TOP_MS
+  );
 }
 
 function createTaskbarWidgetWindow() {
@@ -543,11 +593,7 @@ function createTaskbarWidgetWindow() {
   widgetWindow.loadURL(getPageUrl('widget'));
 
   widgetWindow.once('ready-to-show', () => {
-    positionTaskbarWidget();
-    if (taskbarWidgetVisible) {
-      widgetWindow.showInactive();
-      reassertTaskbarWidgetOnTop(false);
-    }
+    applyTaskbarWidgetVisibility();
   });
 
   widgetWindow.on('blur', () => {
@@ -559,10 +605,9 @@ function createTaskbarWidgetWindow() {
   });
 
   // Re-assert taskbar overlay z-order frequently so clicking the taskbar never hides it
-  if (keepOnTopTimer) clearInterval(keepOnTopTimer);
-  keepOnTopTimer = setInterval(() => {
-    reassertTaskbarWidgetOnTop(false);
-  }, 300);
+  if (isFullscreenAppActive === null) isFullscreenAppActive = createFullscreenDetector();
+  stopKeepOnTopLoop();
+  keepOnTopTimer = setTimeout(keepOnTopTick, KEEP_ON_TOP_MS);
 }
 
 function createFlyoutWindow() {
@@ -809,15 +854,7 @@ function buildAppMenu() {
       checked: taskbarWidgetVisible,
       click: (item) => {
         taskbarWidgetVisible = item.checked;
-        if (widgetWindow && !widgetWindow.isDestroyed()) {
-          if (taskbarWidgetVisible) {
-            positionTaskbarWidget();
-            widgetWindow.showInactive();
-            widgetWindow.setAlwaysOnTop(true, 'screen-saver');
-          } else {
-            widgetWindow.hide();
-          }
-        }
+        applyTaskbarWidgetVisibility();
         rebuildTrayMenu();
       },
     },
@@ -887,7 +924,7 @@ function buildAppMenu() {
     {
       label: 'Quit Claude Usage Widget',
       click: () => {
-        if (keepOnTopTimer) clearInterval(keepOnTopTimer);
+        stopKeepOnTopLoop();
         app.isQuiting = true;
         app.quit();
       },
@@ -931,10 +968,7 @@ app.whenReady().then(() => {
 });
 
 app.on('second-instance', () => {
-  if (widgetWindow && !widgetWindow.isDestroyed() && taskbarWidgetVisible) {
-    positionTaskbarWidget();
-    widgetWindow.showInactive();
-  }
+  applyTaskbarWidgetVisibility();
   toggleFlyout();
 });
 

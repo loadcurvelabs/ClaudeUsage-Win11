@@ -1,6 +1,6 @@
 # Claude Usage — Windows 11 Taskbar Widget
 
-A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
+A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
 ![Version](https://img.shields.io/badge/version-1.3.0-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
@@ -12,7 +12,7 @@ A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile 
 
 ## About
 
-**Claude Usage Widget** is a lightweight, native Windows 11 taskbar widget and Fluent flyout built for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
+**Claude Usage Widget** is a local-first Windows 11 desktop widget with a Fluent-styled flyout, built with Electron, for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
 
 ## Download
 
@@ -24,6 +24,22 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 | `Claude Usage Widget-Portable-<version>.exe` | You want a single `.exe` that runs without installing anything, for example from a USB stick. It doesn't auto-update. |
 
 > **First run**: If Windows SmartScreen says *"Windows protected your PC"*, click **More info**, then **Run anyway**. To avoid prebuilt binaries entirely, build from source (see [Quick Start](#quick-start-build-windows-11-exe)).
+
+### Verifying a Download
+
+Every release includes `SHA256SUMS.txt` and a GitHub build provenance attestation, which shows the `.exe` was built from this repository by its [Release workflow](.github/workflows/release.yml).
+
+Check the SHA-256 checksum in PowerShell and compare it with the matching line in `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\Claude-Usage-Widget-Setup-<version>.exe -Algorithm SHA256
+```
+
+Or verify the attestation with the [GitHub CLI](https://cli.github.com/):
+
+```powershell
+gh attestation verify .\Claude-Usage-Widget-Setup-<version>.exe --repo loadcurvelabs/ClaudeUsage-Win11
+```
 
 ## Screenshots
 
@@ -53,7 +69,7 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 
 ## Key Features
 
-- **Always-Visible Windows 11 Taskbar Widget**: Docks a compact, glanceable usage bar directly onto your Windows 11 taskbar (left Widgets slot or right next to the system tray) alongside a live percentage system tray icon.
+- **Always-Visible Windows 11 Taskbar Widget**: Docks a compact, glanceable usage bar directly onto your Windows 11 taskbar (left Widgets slot or right next to the system tray) alongside a live percentage system tray icon. The widget steps aside while a fullscreen app (game, video or slideshow) is in front on the primary display and comes back when it closes.
 - **Plan-Aware Usage Quotas**:
   - **Claude Pro (`$20/mo`)** & **Claude Max 5x (`$100/mo`)**: Tracks both the **5-hour rolling session window** (with local-time reset countdown) and **weekly allowance**, displaying live **5h token usage** directly on the taskbar widget.
   - **Claude Max 20x / Ultra (`$200/mo`)**: Automatically removes the 5-hour session cap UI completely and promotes **weekly allowance** + **daily token usage** on the taskbar widget.
@@ -132,6 +148,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 ├── electron/
 │   ├── main.cjs            # Electron main process (taskbar widget, tray, flyout, local auth & sync)
 │   ├── usage-core.cjs      # Pure, unit-tested helpers: JSONL log parser, usage payload parser, plan detection
+│   ├── fullscreen.cjs      # Fullscreen app detection on the primary display (Win32 calls via koffi)
 │   ├── updater.cjs         # Auto-update via GitHub Releases (installed build only, can be disabled)
 │   ├── preload.cjs         # Secure contextBridge IPC API
 │   └── run-desktop.mjs     # Cross-platform dev/build runner script
@@ -167,6 +184,12 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 
 - **Undocumented usage endpoints**: Live percentages come from `claude.ai/api/organizations/{org}/usage` and `api.anthropic.com/api/oauth/usage`. Neither is a public, documented API, so Anthropic may change them without notice. If the format changes, the app shows *"Claude changed its usage format"* and keeps working from local `.claude` logs and manual calibration.
 - **Plan quotas are estimates** when running from local logs alone. Connect your Claude account or calibrate manually for exact numbers.
+- **Taskbar widget placement**: Windows 11 no longer lets apps embed in the taskbar, so the widget is a small always-on-top window placed over it, re-raised every `300ms` so clicking the taskbar doesn't cover it. This brings some edge cases:
+  - **Primary display only**: The widget and flyout appear on the primary display. Taskbars on other monitors don't get a widget. Display scaling (DPI) is followed, and the widget moves when you change scaling or resolution.
+  - **Bottom taskbar only**: The widget assumes the taskbar is at the bottom of the screen.
+  - **Auto-hide taskbar**: The widget stays visible at the bottom of the screen when the taskbar slides away, so it can sit over the bottom of other windows. Turn it off from the tray menu (**Show Taskbar Widget Bar**) if that gets in the way. The tray icon keeps showing your usage.
+  - **Left-aligned taskbar icons**: The **Left** position uses the Widgets slot of a centred taskbar. With left-aligned icons it overlaps the Start button, so use **Right** (next to the system tray) instead.
+  - **Fullscreen apps**: The widget hides while a fullscreen app is in front on the primary display and checks once a second for it to close. Fullscreen apps on other monitors don't hide it. A maximised window is not treated as fullscreen.
 
 ---
 
@@ -174,7 +197,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 
 Released under the [MIT License](LICENSE). Copyright © 2026 Intelliwan Ltd, trading as Loadcurve Labs.
 
-The app bundles open-source components (React, Lucide icons, Tailwind CSS, electron-updater, and the DM Sans, Plus Jakarta Sans and JetBrains Mono fonts) under their own licences. `npm run build` writes their full licence texts to `dist/third-party-licenses.txt`, which ships with the app and opens from **About & Privacy → Open-source licences** in the Usage Logger. Electron and Chromium licences are installed next to the app as `LICENSE.electron.txt` and `LICENSES.chromium.html`.
+The app bundles open-source components (React, Lucide icons, Tailwind CSS, electron-updater, koffi, and the DM Sans, Plus Jakarta Sans and JetBrains Mono fonts) under their own licences. `npm run build` writes their full licence texts to `dist/third-party-licenses.txt`, which ships with the app and opens from **About & Privacy → Open-source licences** in the Usage Logger. Electron and Chromium licences are installed next to the app as `LICENSE.electron.txt` and `LICENSES.chromium.html`.
 
 Claude Usage Widget is an independent project and is not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic, PBC.
 
