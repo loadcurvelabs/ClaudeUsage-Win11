@@ -16,6 +16,7 @@ const {
   detectPlanFromMeta,
   parseRetryAfterSeconds,
   createUsageFetchGate,
+  pickAccountFailure,
 } = require('./usage-core.cjs');
 const { initAutoUpdater, buildUpdateMenuItems } = require('./updater.cjs');
 
@@ -228,13 +229,9 @@ async function fetchAuthorizedAccountUsage() {
     return oauthResult;
   }
 
-  // Surface the most actionable failure instead of collapsing everything to "not signed in".
-  const priority = ['schema-changed', 'invalid-payload', 'auth-expired', 'oauth-expired', 'network-error'];
-  for (const reason of priority) {
-    if (webResult.reason === reason) return webResult;
-    if (oauthResult.reason === reason) return oauthResult;
-  }
-  return { ok: false, reason: 'not-signed-in' };
+  // Report "signed out" only when neither route has a working sign-in; any other
+  // failure keeps the last reading (shown as stale) instead of clearing it.
+  return pickAccountFailure(webResult, oauthResult);
 }
 
 // ---------------------------------------------------------------------------

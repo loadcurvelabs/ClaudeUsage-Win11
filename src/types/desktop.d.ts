@@ -34,6 +34,8 @@ export interface ClaudeAccountUsageResult {
   fetchedAt?: number;
   /** True when the main process answered from its 60s cache without a request. */
   cached?: boolean;
+  /** True when the request failed because no account route has a working sign-in. */
+  signedOut?: boolean;
 }
 
 export interface ClaudeAuthStatus {

@@ -28,6 +28,7 @@ export default function App() {
     theme,
     calibration,
     liveAccountUsage,
+    accountSyncStatus,
     dataSource,
     syncIntervalMinutes,
     lastSyncedAt,
@@ -183,6 +184,7 @@ export default function App() {
           nextAutoSyncAt={nextAutoSyncAt}
           calibration={calibration}
           liveAccountUsage={liveAccountUsage}
+          accountSyncStatus={accountSyncStatus}
           isConnectingAccount={isConnectingAccount}
           dataSource={dataSource}
           onSelectPlan={setActivePlan}
@@ -220,6 +222,7 @@ export default function App() {
           syncIntervalMinutes={syncIntervalMinutes}
           calibration={calibration}
           liveAccountUsage={liveAccountUsage}
+          accountSyncStatus={accountSyncStatus}
           isConnectingAccount={isConnectingAccount}
           dataSource={dataSource}
           isFlyoutOpen={false}
@@ -355,6 +358,7 @@ export default function App() {
               syncIntervalMinutes={syncIntervalMinutes}
               calibration={calibration}
               liveAccountUsage={liveAccountUsage}
+              accountSyncStatus={accountSyncStatus}
               isConnectingAccount={isConnectingAccount}
               dataSource={dataSource}
               isFlyoutOpen={isFlyoutOpen}
@@ -533,6 +537,7 @@ export default function App() {
           nextAutoSyncAt={nextAutoSyncAt}
           calibration={calibration}
           liveAccountUsage={liveAccountUsage}
+          accountSyncStatus={accountSyncStatus}
           isConnectingAccount={isConnectingAccount}
           dataSource={dataSource}
           onSelectPlan={setActivePlan}

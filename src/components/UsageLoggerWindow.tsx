@@ -46,6 +46,14 @@ import {
   UsageSession,
 } from '../types/claude';
 import { ClaudeMark } from './ClaudeMark';
+import type { AccountSyncStatus } from '../lib/accountStatus';
+
+const ACCOUNT_BADGE: Record<AccountSyncStatus, { label: string; color: string }> = {
+  live: { label: 'Authorized', color: 'var(--cw-nominal-icon)' },
+  stale: { label: 'Not updating', color: 'var(--cw-warning)' },
+  'signed-out': { label: 'Signed out', color: 'var(--cw-warning)' },
+  'not-linked': { label: 'Local only', color: 'var(--cw-text-muted)' },
+};
 
 interface UsageLoggerWindowProps {
   activePlan: PlanId;
@@ -56,6 +64,7 @@ interface UsageLoggerWindowProps {
   syncIntervalMinutes: SyncIntervalMinutes;
   calibration: UsageCalibration | null;
   liveAccountUsage: LiveAccountUsage | null;
+  accountSyncStatus: AccountSyncStatus;
   isConnectingAccount: boolean;
   dataSource: DataSource;
   isFlyoutOpen: boolean;
@@ -89,6 +98,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
   syncIntervalMinutes,
   calibration,
   liveAccountUsage,
+  accountSyncStatus,
   isConnectingAccount,
   dataSource,
   isFlyoutOpen,
@@ -397,13 +407,9 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
               </h2>
               <span
                 className="text-[11px] font-medium"
-                style={{
-                  color: liveAccountUsage
-                    ? 'var(--cw-nominal-icon)'
-                    : 'var(--cw-text-muted)',
-                }}
+                style={{ color: ACCOUNT_BADGE[accountSyncStatus].color }}
               >
-                {liveAccountUsage ? 'Authorized' : 'Local only'}
+                {ACCOUNT_BADGE[accountSyncStatus].label}
               </span>
             </div>
 
@@ -458,6 +464,11 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                   <Link2 className="h-3.5 w-3.5" />
                   {isConnectingAccount ? 'Waiting for Claude sign-in...' : 'Connect Claude Account'}
                 </button>
+                {accountSyncStatus === 'signed-out' ? (
+                  <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: 'var(--cw-warning)' }}>
+                    Your Claude sign-in has ended, so live account usage has stopped. Reconnect to resume.
+                  </p>
+                ) : null}
                 <p className="mt-1.5 text-[11px] text-[var(--cw-text-muted)] leading-relaxed">
                   Authorizes directly with claude.ai inside your local Windows desktop app (or reuses your local Claude Code OAuth session) for exact server percentages and reset timers.
                 </p>
