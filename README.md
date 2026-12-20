@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.2.1-cc785c)
+![Version](https://img.shields.io/badge/version-1.2.2-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -172,6 +172,14 @@ Claude Usage Widget is an independent project and is not affiliated with or endo
 ---
 
 ## Revision History
+
+### `v1.2.2` — 2026-12-20
+- **Signed-out state**: When neither the claude.ai session nor Claude Code has a working sign-in, the app clears the old usage reading and shows *Signed out* with a Reconnect prompt instead of stale percentages.
+- **Not updating**: After temporary failures (network or HTTP errors) cause two missed scheduled syncs, the last reading stays on screen marked *Not updating* with its age. *Synced X ago* now reflects the last account sync rather than the local log read. No extra requests are made to the usage endpoints.
+- **Open-source licences**: Builds now ship `third-party-licenses.txt` with the full licence text of every bundled component (React, Lucide icons, Tailwind CSS, electron-updater and the bundled fonts). Open it from **About & Privacy → Open-source licences** in the Usage Logger.
+- **About & Privacy**: Now states that the app is an independent project, not affiliated with or endorsed by Anthropic.
+- **Licence**: The project is released under the MIT License.
+- **Build**: The Release workflow creates the GitHub release before uploading build files, so each version is published as a single release. README build instructions use a `<version>` placeholder for output file names.
 
 ### `v1.2.1` — 2026-12-19
 - **Fewer Claude API requests**: Only the taskbar widget window runs the startup and scheduled syncs; the flyout and Usage Logger reuse its results. All account-usage requests go through one gate in the main process, so the app sends at most one request at a time and at most one per minute, however many windows are open. The tray menu's **Refresh Snapshot** now triggers one sync instead of one per window. Sign-in verification respects the rate-limit backoff.
