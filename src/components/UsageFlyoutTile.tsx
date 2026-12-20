@@ -1138,7 +1138,8 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
 
       {/* Section 5: Quick-Log Bar & Sync Status Footer */}
       <div className="border-t border-[var(--cw-border-subtle)] bg-[var(--cw-chrome-bg)] px-5 py-3">
-        <div className="flex items-center justify-between gap-2">
+        {/* Wraps instead of overflowing when the font is wider (e.g. the monospace Terminal theme). */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -1176,7 +1177,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
               onClose();
             }}
             style={{ color: 'var(--cw-accent-soft)' }}
-            className="inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+            className="ml-auto inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap transition-opacity hover:opacity-80"
           >
             Usage Logger
             <ArrowUpRight className="h-3.5 w-3.5" />
