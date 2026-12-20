@@ -46,6 +46,31 @@ function saveEnabled(enabled) {
   }
 }
 
+// Local log of update events (userData/updater.log, rotated at ~256 KB) so a
+// failed install or relaunch can be diagnosed. Nothing is sent anywhere.
+const LOG_MAX_BYTES = 256 * 1024;
+
+function createFileLogger() {
+  const file = path.join(app.getPath('userData'), 'updater.log');
+  const write = (level, args) => {
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).size > LOG_MAX_BYTES) {
+        fs.renameSync(file, `${file}.old`);
+      }
+      const text = args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ');
+      fs.appendFileSync(file, `${new Date().toISOString()} [${level}] ${text}\n`, 'utf8');
+    } catch {
+      // Non-fatal
+    }
+  };
+  return {
+    info: (...a) => write('info', a),
+    warn: (...a) => write('warn', a),
+    error: (...a) => write('error', a),
+    debug: () => {},
+  };
+}
+
 function setStatus(status, version) {
   state.status = status;
   if (version !== undefined) state.version = version;
@@ -85,7 +110,7 @@ function initAutoUpdater(changeCallback) {
   state.enabled = loadEnabled();
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.logger = null;
+  autoUpdater.logger = createFileLogger();
 
   autoUpdater.on('update-available', (info) => setStatus('available', info && info.version));
   autoUpdater.on('update-not-available', () => setStatus('up-to-date'));
@@ -108,7 +133,9 @@ function setAutoUpdateEnabled(enabled) {
 function quitAndInstall() {
   if (autoUpdater && state.status === 'downloaded') {
     app.isQuiting = true;
-    autoUpdater.quitAndInstall();
+    // Install silently, then always start the new version. The default
+    // (non-silent) call could leave the app closed after the update.
+    autoUpdater.quitAndInstall(true, true);
   }
 }
 
