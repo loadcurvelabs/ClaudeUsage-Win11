@@ -13,7 +13,7 @@ publish:
   provider: github
   owner: loadcurvelabs
   repo: ClaudeUsage-Win11
-  releaseType: release
+  releaseType: draft
 win:
   target:
     - target: nsis
