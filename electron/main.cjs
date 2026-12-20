@@ -1,4 +1,14 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, session } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Notification,
+  Tray,
+  ipcMain,
+  nativeImage,
+  screen,
+  session,
+} = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -682,6 +692,39 @@ function toggleFlyout() {
   flyoutWindow.focus();
 }
 
+function showFlyout() {
+  if (!flyoutWindow || flyoutWindow.isDestroyed()) {
+    createFlyoutWindow();
+  }
+  if (flyoutWindow.isVisible()) {
+    flyoutWindow.focus();
+    return;
+  }
+  positionFlyoutNearAnchor();
+  reassertTaskbarWidgetOnTop(false);
+  flyoutWindow.show();
+  flyoutWindow.focus();
+}
+
+// Notifications are kept referenced until closed so their click handler survives.
+const activeNotifications = new Set();
+
+function showUsageNotification(payload) {
+  if (!payload || !Notification.isSupported()) return;
+  const title = String(payload.title || '').slice(0, 120);
+  const body = String(payload.body || '').slice(0, 300);
+  if (!title) return;
+  const notification = new Notification({ title, body });
+  activeNotifications.add(notification);
+  const release = () => activeNotifications.delete(notification);
+  notification.on('click', () => {
+    release();
+    showFlyout();
+  });
+  notification.on('close', release);
+  notification.show();
+}
+
 function broadcastCommand(command, payload) {
   for (const win of [widgetWindow, flyoutWindow, loggerWindow]) {
     if (win && !win.isDestroyed()) {
@@ -865,6 +908,10 @@ function createTray() {
 }
 
 app.whenReady().then(() => {
+  // Windows matches notifications to the Start Menu shortcut by this id (the appId).
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.claudeusage.win11widget');
+  }
   createTray();
   initAutoUpdater(() => rebuildTrayMenu());
   createTaskbarWidgetWindow();
@@ -952,6 +999,10 @@ ipcMain.on('claude-widget:open-logger', () => {
 
 ipcMain.on('claude-widget:open-licenses', () => {
   openLicensesWindow();
+});
+
+ipcMain.on('claude-widget:show-notification', (_event, payload) => {
+  showUsageNotification(payload);
 });
 
 ipcMain.on('claude-widget:hide-flyout', () => {

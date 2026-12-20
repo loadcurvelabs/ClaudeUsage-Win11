@@ -358,3 +358,24 @@ export function buildScenarioSessions(scenario: ScenarioId, planId: PlanId): Usa
     s('bal-8', 5.2 * D, 'haiku', 'web', 12_000, 4_800, 72_000, 9_400, 'Release changelog drafting'),
   ];
 }
+
+/** "at 3:40 PM" when within a day, otherwise "Thu 2:00 PM". */
+export function formatResetMoment(timestamp: number, now: number = Date.now()): string {
+  if (timestamp - now < 24 * 60 * 60 * 1000) {
+    return `at ${formatLocalClock(timestamp)}`;
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(timestamp));
+}
+
+/** Formats minor units (cents) of a currency, e.g. 1250 USD -> "$12.50". */
+export function formatCredits(minorUnits: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minorUnits / 100);
+  } catch {
+    return `${(minorUnits / 100).toFixed(2)} ${currency}`;
+  }
+}

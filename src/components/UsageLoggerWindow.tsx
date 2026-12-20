@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   Check,
   FolderSync,
   Link2,
@@ -33,6 +34,7 @@ import {
 } from '../data/plans';
 import { SyncIntervalMinutes } from '../hooks/useClaudeUsage';
 import {
+  AlertSettings,
   ClaudeModel,
   ClaudeSurface,
   DataSource,
@@ -46,6 +48,9 @@ import {
   UsageSession,
 } from '../types/claude';
 import { ClaudeMark } from './ClaudeMark';
+import { ExtraLimitRows } from './UsageExtras';
+import { UsageHistoryChart } from './UsageHistoryChart';
+import { ALERT_THRESHOLD_CHOICES } from '../lib/alerts';
 import type { AccountSyncStatus } from '../lib/accountStatus';
 
 const ACCOUNT_BADGE: Record<AccountSyncStatus, { label: string; color: string }> = {
@@ -67,6 +72,8 @@ interface UsageLoggerWindowProps {
   accountSyncStatus: AccountSyncStatus;
   isConnectingAccount: boolean;
   dataSource: DataSource;
+  alertSettings: AlertSettings;
+  now: number;
   isFlyoutOpen: boolean;
   isMaximized: boolean;
   onSelectPlan: (planId: PlanId) => void;
@@ -83,6 +90,8 @@ interface UsageLoggerWindowProps {
   onClearAll: () => void;
   onResetFiveHour: () => void;
   onApplyScenario: (scenario: ScenarioId) => void;
+  onSetAlertSettings: (patch: Partial<AlertSettings>) => void;
+  onTestNotification: () => void;
   onMinimize: () => void;
   onToggleMaximize: () => void;
   onClose: () => void;
@@ -101,6 +110,8 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
   accountSyncStatus,
   isConnectingAccount,
   dataSource,
+  alertSettings,
+  now,
   isFlyoutOpen,
   isMaximized,
   onSelectPlan,
@@ -117,6 +128,8 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
   onClearAll,
   onResetFiveHour,
   onApplyScenario,
+  onSetAlertSettings,
+  onTestNotification,
   onMinimize,
   onToggleMaximize,
   onClose,
@@ -903,6 +916,92 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
             </div>
           </div>
 
+          {/* Usage Alerts (Windows notifications) */}
+          <div className="mt-5 border-t border-[var(--cw-border-subtle)] pt-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--cw-text)]"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                <Bell className="h-3.5 w-3.5" style={{ color: 'var(--cw-accent)' }} />
+                Usage Alerts
+              </h2>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={alertSettings.enabled}
+                aria-label="Usage alerts"
+                onClick={() => onSetAlertSettings({ enabled: !alertSettings.enabled })}
+                className={`relative h-5 w-9 shrink-0 rounded-full p-0 transition-colors ${
+                  alertSettings.enabled ? 'bg-[var(--cw-accent)]' : 'bg-[var(--cw-track-bg)]'
+                }`}
+              >
+                <span
+                  className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    alertSettings.enabled ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--cw-text-muted)] leading-relaxed">
+              Windows notifications when any limit crosses these levels. Checked against readings the widget already has, so alerts add no requests.
+            </p>
+            <div
+              className={`space-y-3 ${alertSettings.enabled ? '' : 'pointer-events-none opacity-50'}`}
+              aria-disabled={!alertSettings.enabled}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[var(--cw-text-secondary)]">Alert at</span>
+                <div className="flex items-center gap-1">
+                  {ALERT_THRESHOLD_CHOICES.map((level) => {
+                    const selected = alertSettings.thresholds.includes(level);
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() =>
+                          onSetAlertSettings({
+                            thresholds: selected
+                              ? alertSettings.thresholds.filter((t) => t !== level)
+                              : [...alertSettings.thresholds, level],
+                          })
+                        }
+                        style={{ borderRadius: 'var(--cw-radius-control)' }}
+                        className={`border px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                          selected
+                            ? 'border-[var(--cw-accent)] bg-[var(--cw-active-bg)] text-[var(--cw-text)]'
+                            : 'border-[var(--cw-border-subtle)] text-[var(--cw-text-muted)] hover:text-[var(--cw-text)]'
+                        }`}
+                      >
+                        {level}%
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[var(--cw-text-secondary)]">
+                  Notify when a limit resets
+                </span>
+                <input
+                  type="checkbox"
+                  checked={alertSettings.notifyOnReset}
+                  onChange={(e) => onSetAlertSettings({ notifyOnReset: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--cw-accent)]"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={onTestNotification}
+                style={{ borderRadius: 'var(--cw-radius-control)' }}
+                className="border border-[var(--cw-border-subtle)] bg-[var(--cw-hover-bg)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+              >
+                Send test notification
+              </button>
+            </div>
+          </div>
+
           {/* About & Privacy Statement */}
           <div className="mt-5 border-t border-[var(--cw-border-subtle)] pt-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -1014,6 +1113,30 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                 {formatTokens(metrics.weeklyTokens.cacheWriteTokens)} cache write
               </div>
             </div>
+          </div>
+
+          {/* Usage History & Other Limits */}
+          <div className="border-b border-[var(--cw-border-subtle)] px-5 py-3.5 space-y-3">
+            <h2
+              className="text-[13px] font-semibold text-[var(--cw-text)]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Usage History
+            </h2>
+            <UsageHistoryChart
+              history={metrics.history}
+              now={now}
+              showFiveHour={plan.hasFiveHourGate}
+            />
+            {(metrics.modelLimits.length > 0 || metrics.extraUsage) && (
+              <div className="border-t border-[var(--cw-border-subtle)] pt-3">
+                <ExtraLimitRows
+                  modelLimits={metrics.modelLimits}
+                  extraUsage={metrics.extraUsage}
+                  now={now}
+                />
+              </div>
+            )}
           </div>
 
           {/* Scenario Presets & Quick Reset Controls */}

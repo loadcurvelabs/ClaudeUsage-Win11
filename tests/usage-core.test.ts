@@ -214,6 +214,8 @@ describe('normalizeUsageResponse', () => {
       fiveHourResetAt: Date.parse('2026-12-18T15:00:00Z'),
       weeklyPercent: 61,
       weeklyResetAt: Date.parse('2026-12-24T14:00:00Z'),
+      modelLimits: [],
+      extraUsage: null,
       fetchedAt: NOW,
     });
   });

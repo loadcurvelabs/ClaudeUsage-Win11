@@ -303,6 +303,114 @@ function readWindow(windowObj) {
   };
 }
 
+// Per-model weekly windows. Known keys get a friendly label; any other
+// `seven_day_<name>` window is shown under its own name. Windows that are not a
+// per-model cap are skipped.
+const MODEL_WINDOW_LABELS = {
+  seven_day_opus: 'Opus',
+  seven_day_sonnet: 'Sonnet',
+  seven_day_fable: 'Fable',
+  seven_day_haiku: 'Haiku',
+};
+const NON_MODEL_WEEKLY_KEYS = new Set([
+  'seven_day',
+  'seven_day_oauth_apps',
+  'seven_day_overage_included',
+  'seven_day_cowork',
+]);
+
+function titleCase(raw) {
+  return String(raw)
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function hasUsefulWindow(win) {
+  return win.percent !== null && (win.percent > 0 || win.resetAt !== null);
+}
+
+/**
+ * Reads per-model weekly caps (e.g. Opus, Sonnet) from either a `limits` array
+ * of `weekly_scoped` entries or top-level `seven_day_<model>` windows.
+ * Returns `[{ key, label, percent, resetAt }]`, empty when the plan has none.
+ */
+function readModelLimits(data) {
+  const out = [];
+  const seen = new Set();
+
+  const limits = Array.isArray(data.limits) ? data.limits : [];
+  for (const entry of limits) {
+    if (!entry || typeof entry !== 'object' || entry.kind !== 'weekly_scoped') continue;
+    const model = entry.scope && typeof entry.scope === 'object' ? entry.scope.model : null;
+    const name =
+      (model && (model.display_name || model.displayName || model.name)) || entry.label || null;
+    if (!name) continue;
+    const win = {
+      percent: parsePercentValue(pickFirst(entry, PERCENT_KEYS)),
+      resetAt: parseTimestamp(pickFirst(entry, RESET_KEYS)),
+    };
+    if (!hasUsefulWindow(win)) continue;
+    const key = `model:${String(name).toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, label: String(name), ...win });
+  }
+  if (out.length > 0) return out;
+
+  for (const [rawKey, value] of Object.entries(data)) {
+    if (!rawKey.startsWith('seven_day_') || NON_MODEL_WEEKLY_KEYS.has(rawKey)) continue;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const win = readWindow(value);
+    if (!hasUsefulWindow(win)) continue;
+    const label = MODEL_WINDOW_LABELS[rawKey] || titleCase(rawKey.slice('seven_day_'.length));
+    const key = `model:${label.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, label, ...win });
+  }
+  return out;
+}
+
+function toFiniteNumber(val) {
+  const n = typeof val === 'string' && val.trim() !== '' ? Number(val) : val;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Reads paid Extra Usage (overage credits) when the response includes it.
+ * Credit amounts are in minor units (cents), as Claude reports them.
+ * Returns null when Extra Usage is missing or turned off.
+ */
+function readExtraUsage(data) {
+  const raw = data.extra_usage || data.extraUsage || data.overage || null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const enabled = raw.is_enabled ?? raw.isEnabled ?? raw.enabled;
+  if (enabled === false) return null;
+
+  const usedCredits = toFiniteNumber(raw.used_credits ?? raw.usedCredits);
+  const monthlyLimit = toFiniteNumber(raw.monthly_limit ?? raw.monthlyLimit);
+  if (usedCredits === null && monthlyLimit === null) return null;
+
+  let percent = null;
+  if (usedCredits !== null && monthlyLimit !== null && monthlyLimit > 0) {
+    percent = Math.min(100, Math.max(0, (usedCredits / monthlyLimit) * 100));
+  }
+  const currency =
+    typeof raw.currency === 'string' && /^[A-Za-z]{3}$/.test(raw.currency)
+      ? raw.currency.toUpperCase()
+      : 'USD';
+
+  return {
+    usedCredits: usedCredits ?? 0,
+    monthlyLimit: monthlyLimit !== null && monthlyLimit > 0 ? monthlyLimit : null,
+    currency,
+    percent,
+    outOfCredits: raw.out_of_credits === true || raw.outOfCredits === true,
+  };
+}
+
 function normalizeUsageResponse(data, method, accountLabel, detectedPlan, nowMs = Date.now()) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return { ok: false, reason: 'invalid-payload' };
@@ -336,6 +444,8 @@ function normalizeUsageResponse(data, method, accountLabel, detectedPlan, nowMs 
     fiveHourResetAt: fiveHour.resetAt,
     weeklyPercent: weekly.percent,
     weeklyResetAt: weekly.resetAt,
+    modelLimits: readModelLimits(data),
+    extraUsage: readExtraUsage(data),
     fetchedAt: nowMs,
   };
 }
@@ -470,6 +580,8 @@ module.exports = {
   parsePercentValue,
   parseTimestamp,
   normalizeUsageResponse,
+  readModelLimits,
+  readExtraUsage,
   pickActiveOrg,
   parseRetryAfterSeconds,
   createUsageFetchGate,

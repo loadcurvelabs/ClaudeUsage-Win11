@@ -45,6 +45,7 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 - **Zero Data Harvesting**: Your prompts, session logs, token totals, subscription details, and account credentials are never collected, logged externally, or transmitted to any developer or third-party server.
 - **100% Local Execution & Storage**: All preferences, cached snapshots, and local `.claude` JSONL log reads run strictly on your own Windows 11 PC.
 - **No Third-Party Assets**: Fonts and images are bundled into the app, so nothing is loaded from Google Fonts or any CDN at runtime.
+- **Notifications & History**: Usage alerts are shown by Windows on your PC. Usage history readings are stored locally for 30 days and never uploaded.
 - **Update Checks**: The installed (NSIS) build checks this repository's GitHub Releases for new versions every 6 hours. No personal or usage data is sent. Turn it off from the tray menu (**Automatically Check for Updates**). The portable `.exe` never checks.
 - **Direct Anthropic Communication Only**: If you choose to authorize your Claude account inside the desktop app, your login session is stored inside Electron's local persistent OS partition on your machine and communicates directly only with `claude.ai` and `api.anthropic.com`. You can clear this local session at any time by clicking **Disconnect**.
 
@@ -61,6 +62,10 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
   - **Automatic Claude Code OAuth & Local Logs**: Automatically detects local Claude Code CLI OAuth credentials (`%USERPROFILE%\.claude\.credentials.json`) and scans local session logs (`%USERPROFILE%\.claude\projects\**\*.jsonl`) from disk with zero API calls for granular token & prompt-cache breakdowns.
   - **Manual GUI Calibration Fallback**: Anchor the widget to your exact Claude app percentage anytime.
 - **Rate-Limit-Safe Sync Engine**: Opening the flyout reads local cached state immediately (zero network requests). Background sync defaults to a conservative `15m` interval (`Manual`, `15m`, `30m`, `60m`), manual refreshes enforce a `60s` cooldown guard, and HTTP `429` responses automatically trigger backoff.
+- **Usage Alerts**: Windows notifications when the 5-hour, weekly, per-model or Extra Usage limit crosses the levels you pick (`50%`, `75%`, `90%`, `95%`, `100%`; default `75 / 90 / 100`), plus an optional notification when a limit you were close to resets. Each level alerts once per window. Set them in the Usage Logger under **Usage Alerts**. Alerts are checked against readings the widget already has, so they add no requests.
+- **Pace & Time-to-Limit Forecast**: A marker on each usage bar shows where even use across the window would be right now, the status reads **Under pace**, **On pace** or **Over pace**, and the flyout shows either **Lasts to reset** or the estimated time you'll hit the limit at your current rate.
+- **Usage History**: The Usage Logger charts your weekly and 5-hour usage over the last `24h`, `7d` or `30d`. One reading is stored per sync, on your PC only, for 30 days.
+- **Every Limit Claude Reports**: Per-model weekly limits (for example Opus or Sonnet) and **Extra Usage** spend against your monthly cap appear in the flyout and Usage Logger when your account reports them. They come from the same usage request, so no extra calls are made.
 - **Token & Prompt-Cache Telemetry**: Tracks Input, Output, Total, Cache Read, Cache Write, and Cache Hit Rate (`%`) with estimated plan quota savings across **Claude Fable 5.2**, **Claude Opus 5.5**, **Claude Sonnet 5.5**, and **Claude Haiku 5.5**.
 - **Claude Code Spinner & 4 Themes**: The taskbar widget, flyout and tray icon show Claude Code's working spinner (`· ✢ ✳ ✶ ✻ ✽`) while syncing, plus 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
 - **Local Timezone Native**: All reset timers, daily 7-day trend buckets, and session timestamps render in your Windows OS local timezone.
@@ -104,7 +109,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 | `npm run desktop:build` | Compile Vite assets and package Windows 11 NSIS + Portable `.exe` builds into `release/` (never publishes) |
 | `npm run build` | Build the production web bundle into `dist/` |
 | `npm run lint` | Run strict TypeScript type-checking (`tsc --noEmit`) |
-| `npm test` | Run the Vitest unit tests (log parser, usage payload parser, reset timers, formatters) |
+| `npm test` | Run the Vitest unit tests (log parser, usage payload parser, reset timers, alerts, pace forecast, formatters) |
 | `npm run clean` | Delete `dist/` and `release/` (works in PowerShell and bash) |
 
 ---
@@ -134,11 +139,15 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 │   ├── components/
 │   │   ├── ClaudeMark.tsx          # Claude brand mark + stepped Claude Code CLI spinner
 │   │   ├── TaskbarWidget.tsx       # Compact taskbar pill (% + 5h/daily token readout)
+│   │   ├── UsageExtras.tsx         # Pace marker, time-to-limit text, per-model and Extra Usage rows
 │   │   ├── UsageFlyoutTile.tsx     # Fluent acrylic flyout tile (quotas, cache telemetry, themes, auth)
+│   │   ├── UsageHistoryChart.tsx   # 24h / 7d / 30d usage history chart for the Usage Logger
 │   │   ├── UsageLoggerWindow.tsx   # Desktop Usage Logger & settings window
 │   │   └── WindowsTaskbar.tsx      # Browser preview Windows 11 taskbar shell
 │   ├── data/plans.ts       # Pro / Max 5x / Max 20x plans, Claude 5.5/5.2 model weights, themes, local formatters
 │   ├── hooks/useClaudeUsage.ts # Local state, rate-limit-safe sync, account sync, and metrics derivation
+│   ├── lib/alerts.ts       # Pure usage-alert thresholds and reset notifications
+│   ├── lib/pace.ts         # Pure pace, time-to-limit forecast and usage history helpers
 │   ├── lib/usageMath.ts    # Pure token/cache aggregation and weekly reset maths
 │   ├── types/              # TypeScript interfaces & Electron desktop bridge declarations
 │   └── utils/trayIconCanvas.ts # HiDPI dynamic percentage PNG generator for the Windows tray icon

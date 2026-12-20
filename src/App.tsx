@@ -30,6 +30,9 @@ export default function App() {
     liveAccountUsage,
     accountSyncStatus,
     dataSource,
+    alertSettings,
+    setAlertSettings,
+    sendTestNotification,
     syncIntervalMinutes,
     lastSyncedAt,
     isSyncing,
@@ -240,6 +243,10 @@ export default function App() {
           onDeleteSession={deleteSession}
           onClearAll={clearAllSessions}
           onResetFiveHour={resetFiveHourWindow}
+          alertSettings={alertSettings}
+          now={now}
+          onSetAlertSettings={setAlertSettings}
+          onTestNotification={sendTestNotification}
           onApplyScenario={applyScenario}
           onMinimize={() => window.claudeWidgetDesktop?.windowAction('minimize')}
           onToggleMaximize={() => window.claudeWidgetDesktop?.windowAction('maximize')}
@@ -376,6 +383,10 @@ export default function App() {
               onDeleteSession={deleteSession}
               onClearAll={clearAllSessions}
               onResetFiveHour={resetFiveHourWindow}
+              alertSettings={alertSettings}
+              now={now}
+              onSetAlertSettings={setAlertSettings}
+              onTestNotification={sendTestNotification}
               onApplyScenario={applyScenario}
               onMinimize={() => setIsLoggerOpen(false)}
               onToggleMaximize={() => setIsLoggerMaximized((m) => !m)}

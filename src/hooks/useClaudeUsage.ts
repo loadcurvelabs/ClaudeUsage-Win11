@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildScenarioSessions,
+  formatResetMoment,
   getPresetTokenProfile,
   getStatusFromPercent,
   MODEL_META,
@@ -11,26 +12,49 @@ import {
   toLocalDateKey,
 } from '../data/plans';
 import {
+  AlertSettings,
   BreakdownRow,
   ClaudeModel,
   ClaudeSurface,
   DailyActivityPoint,
   DataSource,
   DerivedUsageMetrics,
+  ExtraUsage,
   IntensityPreset,
   LiveAccountUsage,
+  ModelLimit,
+  PaceForecast,
   PlanId,
   ScenarioId,
   ThemeId,
   TokenTelemetry,
   UsageCalibration,
+  UsageHistoryPoint,
   UsageSession,
 } from '../types/claude';
 import type { ClaudeAccountUsageResult } from '../types/desktop';
 import { aggregateTokenTelemetry, computeNextWeeklyReset } from '../lib/usageMath';
 import { getAccountSyncStatus } from '../lib/accountStatus';
+import {
+  appendHistoryPoint,
+  buildSampleHistory,
+  computePace,
+  FIVE_HOUR_PACE_WINDOW,
+  sanitizeHistory,
+  WEEKLY_PACE_WINDOW,
+} from '../lib/pace';
+import {
+  AlertLedger,
+  AlertReading,
+  evaluateAlerts,
+  sanitizeAlertLedger,
+  sanitizeAlertSettings,
+} from '../lib/alerts';
 
 const STORAGE_KEY = 'win11_claude_usage_widget_v2';
+// Written only by the sync leader window, so other windows never overwrite them.
+const HISTORY_STORAGE_KEY = 'win11_claude_usage_history_v1';
+const ALERT_LEDGER_STORAGE_KEY = 'win11_claude_usage_alert_ledger_v1';
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -52,6 +76,7 @@ interface PersistedState {
   /** True when a linked account lost its sign-in (cleared by reconnecting or disconnecting). */
   accountSignedOut: boolean;
   dataSource: DataSource;
+  alertSettings: AlertSettings;
 }
 
 function isRunningInElectron(): boolean {
@@ -114,6 +139,7 @@ function loadInitialState(): PersistedState {
           liveAccountUsage: parsed.liveAccountUsage ?? null,
           accountSignedOut: parsed.accountSignedOut === true,
           dataSource,
+          alertSettings: sanitizeAlertSettings(parsed.alertSettings),
         };
       }
     }
@@ -137,6 +163,7 @@ function loadInitialState(): PersistedState {
       liveAccountUsage: null,
       accountSignedOut: false,
       dataSource: 'local-logs',
+      alertSettings: sanitizeAlertSettings(null),
     };
   }
 
@@ -154,11 +181,36 @@ function loadInitialState(): PersistedState {
     liveAccountUsage: null,
     accountSignedOut: false,
     dataSource: 'sample',
+    alertSettings: sanitizeAlertSettings(null),
   };
+}
+
+function loadHistory(): UsageHistoryPoint[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    return raw ? sanitizeHistory(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadAlertLedger(): AlertLedger {
+  try {
+    const raw = localStorage.getItem(ALERT_LEDGER_STORAGE_KEY);
+    return raw ? sanitizeAlertLedger(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** True while a live reading's reset time has not passed (and it is under 7 days old). */
+function isFreshLiveWindow(resetAt: number | null, fetchedAt: number, now: number): boolean {
+  return now - fetchedAt < SEVEN_DAYS_MS && (resetAt === null || now < resetAt);
 }
 
 export function useClaudeUsage() {
   const [state, setState] = useState<PersistedState>(loadInitialState);
+  const [storedHistory, setStoredHistory] = useState<UsageHistoryPoint[]>(loadHistory);
   // Latest live reading, readable from async callbacks without re-creating them.
   const liveAccountUsageRef = useRef<LiveAccountUsage | null>(state.liveAccountUsage);
   liveAccountUsageRef.current = state.liveAccountUsage;
@@ -193,6 +245,8 @@ export function useClaudeUsage() {
         fiveHourResetAt: result.fiveHourResetAt ?? null,
         weeklyPercent: result.weeklyPercent ?? null,
         weeklyResetAt: result.weeklyResetAt ?? null,
+        modelLimits: Array.isArray(result.modelLimits) ? result.modelLimits : [],
+        extraUsage: result.extraUsage ?? null,
         fetchedAt: result.fetchedAt ?? Date.now(),
       };
 
@@ -398,6 +452,10 @@ export function useClaudeUsage() {
   // Keep Electron Widget, Tray Flyout, and Logger windows synchronized in real time
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
+      if (e.key === HISTORY_STORAGE_KEY) {
+        setStoredHistory(loadHistory());
+        return;
+      }
       if (e.key !== STORAGE_KEY || !e.newValue) return;
       setState(loadInitialState());
     };
@@ -810,14 +868,65 @@ export function useClaudeUsage() {
       });
     }
 
-    const activeDays = Math.max(
-      1,
-      dailyHistory.filter((d) => d.sessionsCount > 0).length
+    // Every limit the account reports beyond 5h and weekly (live readings only).
+    const modelLimits: ModelLimit[] =
+      live && Array.isArray(live.modelLimits)
+        ? live.modelLimits.filter(
+            (l) => l.percent !== null && isFreshLiveWindow(l.resetAt, live.fetchedAt, now)
+          )
+        : [];
+    const extraUsage: ExtraUsage | null =
+      live && live.extraUsage && now - live.fetchedAt < SEVEN_DAYS_MS ? live.extraUsage : null;
+
+    // Usage history: stored readings, or a generated sample in the browser preview.
+    const history =
+      state.dataSource === 'sample' && !isRunningInElectron()
+        ? buildSampleHistory(now, {
+            fiveHour: fiveHourPercent,
+            fiveHourResetAt,
+            weekly: weeklyPercent,
+            weeklyResetAt,
+          })
+        : storedHistory;
+
+    const fiveHourPace =
+      fiveHourPercent !== null
+        ? computePace(
+            fiveHourPercent,
+            fiveHourResetAt,
+            now,
+            FIVE_HOUR_PACE_WINDOW,
+            history
+              .filter((p) => p.fiveHour !== null)
+              .map((p) => ({ t: p.t, v: p.fiveHour as number }))
+          )
+        : null;
+    const weeklyPace = computePace(
+      weeklyPercent,
+      weeklyResetAt,
+      now,
+      WEEKLY_PACE_WINDOW,
+      history.map((p) => ({ t: p.t, v: p.weekly }))
     );
-    const avgDailyPercent = weeklyPercent / activeDays;
-    const remainingPercent = Math.max(0, 100 - weeklyPercent);
-    const projectedDaysRemaining =
-      avgDailyPercent > 0.5 ? remainingPercent / avgDailyPercent : null;
+
+    // "On pace" for a nominal limit now reflects the real pace against even use.
+    const withPace = (
+      level: string | null,
+      label: string | null,
+      pace: PaceForecast | null
+    ): string | null => {
+      if (level !== 'nominal' || !pace) return label;
+      if (pace.state === 'idle') return 'Not started';
+      if (pace.state === 'under') return 'Under pace';
+      if (pace.state === 'over') return 'Over pace';
+      return 'On pace';
+    };
+    const fiveHourLabelWithPace = withPace(fiveHourStatusLevel, fiveHourStatusLabel, fiveHourPace);
+    const weeklyLabelWithPace =
+      withPace(weeklyStatus.level, weeklyStatus.label, weeklyPace) ?? weeklyStatus.label;
+    primaryStatusLabel = primaryTaskbarWindowLabel.startsWith('5h')
+      ? (fiveHourLabelWithPace ?? primaryStatusLabel)
+      : weeklyLabelWithPace;
 
     return {
       plan,
@@ -830,9 +939,9 @@ export function useClaudeUsage() {
       primaryStatusLevel,
       primaryStatusLabel,
       fiveHourStatusLevel,
-      fiveHourStatusLabel,
+      fiveHourStatusLabel: fiveHourLabelWithPace,
       weeklyStatusLevel: weeklyStatus.level,
-      weeklyStatusLabel: weeklyStatus.label,
+      weeklyStatusLabel: weeklyLabelWithPace,
       fiveHourTokens,
       todayTokens,
       weeklyTokens,
@@ -843,10 +952,16 @@ export function useClaudeUsage() {
       modelBreakdown,
       surfaceBreakdown,
       dailyHistory,
-      projectedDaysRemaining,
+      fiveHourPace,
+      weeklyPace,
+      modelLimits,
+      extraUsage,
+      history,
     };
   }, [
     now,
+    storedHistory,
+    state.dataSource,
     state.activePlan,
     state.calibration,
     state.liveAccountUsage,
@@ -854,6 +969,119 @@ export function useClaudeUsage() {
     state.weeklyResetAnchorDay,
     state.weeklyResetHour,
   ]);
+
+  // Latest metrics for effects that should not re-run on every clock tick.
+  const metricsRef = useRef(metrics);
+  metricsRef.current = metrics;
+
+  // Record one reading per sync for pace and the history chart (sync leader only).
+  const lastRecordedSyncRef = useRef(0);
+  const liveFetchedAt = state.liveAccountUsage?.fetchedAt ?? 0;
+  useEffect(() => {
+    if (!isSyncLeaderWindow() || state.dataSource === 'sample') return;
+    const syncAt = Math.max(state.lastSyncedAt, liveFetchedAt);
+    const current = Date.now();
+    if (syncAt <= lastRecordedSyncRef.current || current - syncAt > 2 * 60_000) return;
+    lastRecordedSyncRef.current = syncAt;
+
+    const m = metricsRef.current;
+    const live = state.liveAccountUsage;
+    const point: UsageHistoryPoint = {
+      t: current,
+      fiveHour: m.plan.hasFiveHourGate ? m.fiveHourPercent : null,
+      fiveHourResetAt: m.plan.hasFiveHourGate ? m.fiveHourResetAt : null,
+      weekly: m.weeklyPercent,
+      weeklyResetAt: m.weeklyResetAt,
+      live: live !== null && current - live.fetchedAt < 2 * 60_000,
+    };
+    const next = appendHistoryPoint(loadHistory(), point);
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+    setStoredHistory(next);
+  }, [state.lastSyncedAt, liveFetchedAt, state.dataSource, state.liveAccountUsage]);
+
+  // Usage alerts: compare readings with thresholds (sync leader only, desktop app only).
+  const alertLedgerRef = useRef<AlertLedger | null>(null);
+  useEffect(() => {
+    const api = window.claudeWidgetDesktop;
+    if (!api?.showNotification || !isSyncLeaderWindow() || state.dataSource === 'sample') return;
+    if (alertLedgerRef.current === null) alertLedgerRef.current = loadAlertLedger();
+
+    const readings: AlertReading[] = [];
+    if (metrics.plan.hasFiveHourGate) {
+      readings.push({
+        id: '5h',
+        label: '5-hour limit',
+        percent: metrics.fiveHourPercent,
+        resetAt: metrics.fiveHourResetAt,
+      });
+    }
+    readings.push({
+      id: 'weekly',
+      label: 'weekly limit',
+      percent: metrics.weeklyPercent,
+      resetAt: metrics.weeklyResetAt,
+    });
+    for (const limit of metrics.modelLimits) {
+      readings.push({
+        id: limit.key,
+        label: `${limit.label} weekly limit`,
+        percent: limit.percent,
+        resetAt: limit.resetAt,
+      });
+    }
+    if (metrics.extraUsage && metrics.extraUsage.percent !== null) {
+      readings.push({
+        id: 'extra',
+        label: 'Extra Usage',
+        percent: metrics.extraUsage.percent,
+        resetAt: null,
+      });
+    }
+
+    const prevLedger = alertLedgerRef.current;
+    const { ledger, notifications } = evaluateAlerts(
+      prevLedger,
+      readings,
+      state.alertSettings,
+      now,
+      (resetAt) => formatResetMoment(resetAt, now)
+    );
+    const serialized = JSON.stringify(ledger);
+    if (serialized !== JSON.stringify(prevLedger)) {
+      alertLedgerRef.current = ledger;
+      try {
+        localStorage.setItem(ALERT_LEDGER_STORAGE_KEY, serialized);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    for (const n of notifications) {
+      api.showNotification({ title: n.title, body: n.body });
+    }
+  }, [metrics, now, state.alertSettings, state.dataSource]);
+
+  const setAlertSettings = useCallback((patch: Partial<AlertSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      alertSettings: sanitizeAlertSettings({ ...prev.alertSettings, ...patch }),
+    }));
+  }, []);
+
+  const sendTestNotification = useCallback(() => {
+    const api = window.claudeWidgetDesktop;
+    if (!api?.showNotification) {
+      showToast('Notifications appear in the Windows desktop app (.exe)');
+      return;
+    }
+    api.showNotification({
+      title: 'Claude usage alerts are on',
+      body: 'This is how a usage alert will look.',
+    });
+  }, [showToast]);
 
   return {
     activePlan: state.activePlan,
@@ -870,6 +1098,9 @@ export function useClaudeUsage() {
       state.syncIntervalMinutes
     ),
     dataSource: state.dataSource,
+    alertSettings: state.alertSettings,
+    setAlertSettings,
+    sendTestNotification,
     syncIntervalMinutes: state.syncIntervalMinutes,
     lastSyncedAt: state.lastSyncedAt,
     isSyncing: isSyncing || isRemoteSyncing,

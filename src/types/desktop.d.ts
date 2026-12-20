@@ -1,4 +1,4 @@
-import type { PlanId, StatusLevel, UsageSession } from './claude';
+import type { ExtraUsage, ModelLimit, PlanId, StatusLevel, UsageSession } from './claude';
 
 export interface LocalLogsResult {
   rootFound: boolean;
@@ -31,6 +31,8 @@ export interface ClaudeAccountUsageResult {
   fiveHourResetAt?: number | null;
   weeklyPercent?: number | null;
   weeklyResetAt?: number | null;
+  modelLimits?: ModelLimit[];
+  extraUsage?: ExtraUsage | null;
   fetchedAt?: number;
   /** True when the main process answered from its 60s cache without a request. */
   cached?: boolean;
@@ -70,6 +72,8 @@ export interface ClaudeWidgetDesktopAPI {
   connectClaudeAccount: () => Promise<ClaudeAccountUsageResult>;
   disconnectClaudeAccount: () => Promise<{ ok: boolean; message?: string }>;
   fetchAccountUsage: () => Promise<ClaudeAccountUsageResult>;
+  /** Shows a Windows notification; clicking it opens the flyout. */
+  showNotification?: (payload: { title: string; body: string }) => void;
   onCommand: (callback: (cmd: DesktopCommand) => void) => () => void;
 }
 
