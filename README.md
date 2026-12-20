@@ -2,7 +2,7 @@
 
 A native Windows 11 taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
-![Version](https://img.shields.io/badge/version-1.2.5-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.0-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -181,6 +181,13 @@ Claude Usage Widget is an independent project and is not affiliated with or endo
 ---
 
 ## Revision History
+
+### `v1.3.0` — 2026-12-20
+- **Usage alerts**: Windows notifications when the 5-hour, weekly, per-model or Extra Usage limit crosses the levels you pick (default 75%, 90% and 100%), and optionally when a limit you were close to resets. Set them in the Usage Logger under **Usage Alerts**.
+- **Pace forecast**: Each usage bar shows where even use would be right now, the status reads *Under pace*, *On pace* or *Over pace*, and the flyout shows *Lasts to reset* or the estimated time you'll hit the limit.
+- **Usage history**: The Usage Logger charts weekly and 5-hour usage over 24 hours, 7 days or 30 days. Readings are kept on your PC for 30 days.
+- **Every limit**: Per-model weekly limits and Extra Usage spend appear in the flyout and Usage Logger when your account reports them.
+- None of these add requests to Claude: they use the readings the app already fetches.
 
 ### `v1.2.5` — 2026-12-20
 - **Restart to Update**: After installing an update, the app now starts again on its own. Updater events are written to `updater.log` in the app's data folder (`%APPDATA%\claude-usage-win11-widget`); nothing is sent anywhere.
