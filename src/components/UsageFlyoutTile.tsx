@@ -1138,53 +1138,39 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
 
       {/* Section 5: Quick-Log Bar & Sync Status Footer */}
       <div className="border-t border-[var(--cw-border-subtle)] bg-[var(--cw-chrome-bg)] px-5 py-3">
-        {/* Wraps instead of overflowing when the font is wider (e.g. the monospace Terminal theme). */}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onQuickLog('sonnet', 'code')}
-              style={{ borderRadius: 'var(--cw-radius-control)' }}
-              className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
-            >
-              <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-              Sonnet 5.5
-            </button>
-            <button
-              type="button"
-              onClick={() => onQuickLog('opus', 'code')}
-              style={{ borderRadius: 'var(--cw-radius-control)' }}
-              className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
-            >
-              <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-              Opus 5.5
-            </button>
-            <button
-              type="button"
-              onClick={() => onQuickLog('fable', 'desktop')}
-              style={{ borderRadius: 'var(--cw-radius-control)' }}
-              className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
-            >
-              <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-              Fable 5.2
-            </button>
-          </div>
-
+        {/* Quick-log buttons on their own row; sync status and links below in two fixed rows,
+            each with one item on the left and one on the right. */}
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              onOpenLogger();
-              onClose();
-            }}
-            style={{ color: 'var(--cw-accent-soft)' }}
-            className="ml-auto inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+            onClick={() => onQuickLog('sonnet', 'code')}
+            style={{ borderRadius: 'var(--cw-radius-control)' }}
+            className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
-            Usage Logger
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
+            Sonnet 5.5
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuickLog('opus', 'code')}
+            style={{ borderRadius: 'var(--cw-radius-control)' }}
+            className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+          >
+            <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
+            Opus 5.5
+          </button>
+          <button
+            type="button"
+            onClick={() => onQuickLog('fable', 'desktop')}
+            style={{ borderRadius: 'var(--cw-radius-control)' }}
+            className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
+          >
+            <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
+            Fable 5.2
           </button>
         </div>
 
-        <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--cw-text-faint)]">
+        <div className="mt-2.5 flex items-center justify-between gap-3 text-[10.5px] text-[var(--cw-text-faint)]">
           {isSyncing ? (
             <span
               className="inline-flex items-center gap-1 font-medium"
@@ -1195,7 +1181,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
               Syncing…
             </span>
           ) : (
-            <span>
+            <span className="whitespace-nowrap">
               {accountSyncStatus === 'stale' && liveAccountUsage ? (
                 <span style={{ color: 'var(--cw-warning)' }}>
                   Last reading {formatAgo(now, liveAccountUsage.fetchedAt)}
@@ -1209,7 +1195,22 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 : `Next ${nextSyncInMin}m`}
             </span>
           )}
-          <span>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenLogger();
+              onClose();
+            }}
+            style={{ color: 'var(--cw-accent-soft)' }}
+            className="inline-flex items-center gap-1 font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+          >
+            Usage Logger
+            <ArrowUpRight className="h-3 w-3" />
+          </button>
+        </div>
+
+        <div className="mt-1.5 flex items-center justify-between gap-3 text-[10.5px] text-[var(--cw-text-faint)]">
+          <span className="whitespace-nowrap">
             {liveAccountUsage ? (
               <span style={{ color: 'var(--cw-nominal-icon)' }}>
                 {liveAccountUsage.method === 'claude-code-oauth'
@@ -1234,17 +1235,16 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                       : 'Connect Claude'}
               </button>
             )}
-            <span className="mx-1.5">·</span>
-            <button
-              type="button"
-              onClick={() => setActiveDrawer((d) => (d === 'about' ? 'none' : 'about'))}
-              className={`transition-colors hover:text-[var(--cw-text)] ${
-                activeDrawer === 'about' ? 'font-medium text-[var(--cw-text)]' : ''
-              }`}
-            >
-              About &amp; Privacy
-            </button>
           </span>
+          <button
+            type="button"
+            onClick={() => setActiveDrawer((d) => (d === 'about' ? 'none' : 'about'))}
+            className={`whitespace-nowrap transition-colors hover:text-[var(--cw-text)] ${
+              activeDrawer === 'about' ? 'font-medium text-[var(--cw-text)]' : ''
+            }`}
+          >
+            About &amp; Privacy
+          </button>
         </div>
       </div>
     </div>
