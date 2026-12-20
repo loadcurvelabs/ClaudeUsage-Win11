@@ -40,6 +40,7 @@ import {
   UsageCalibration,
 } from '../types/claude';
 import { ClaudeCodeSpinner } from './ClaudeMark';
+import { ExtraLimitRows, PaceMarker, PaceText } from './UsageExtras';
 import { formatAgo, type AccountSyncStatus } from '../lib/accountStatus';
 
 interface UsageFlyoutTileProps {
@@ -730,14 +731,17 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 </div>
               </div>
 
-              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)]">
-                <div
-                  className="h-full origin-left transition-transform duration-300 ease-out"
-                  style={{
-                    transform: `scaleX(${Math.min(1, metrics.fiveHourPercent / 100)})`,
-                    backgroundColor: getBarColorVar(metrics.fiveHourStatusLevel),
-                  }}
-                />
+              <div className="relative mt-2.5">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)]">
+                  <div
+                    className="h-full origin-left transition-transform duration-300 ease-out"
+                    style={{
+                      transform: `scaleX(${Math.min(1, metrics.fiveHourPercent / 100)})`,
+                      backgroundColor: getBarColorVar(metrics.fiveHourStatusLevel),
+                    }}
+                  />
+                </div>
+                <PaceMarker pace={metrics.fiveHourPace} />
               </div>
 
               <div className="mt-2 flex items-center justify-between text-[11.5px] text-[var(--cw-text-muted)]">
@@ -747,10 +751,14 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                     ? `Resets in ${formatCountdown(fiveHourRemainingMs)} · ${formatLocalClock(metrics.fiveHourResetAt)}`
                     : 'Window idle · starts on first prompt'}
                 </span>
-                <span className="tabular-nums">
-                  {metrics.fiveHourSessionCount}{' '}
-                  {metrics.fiveHourSessionCount === 1 ? 'session' : 'sessions'}
-                </span>
+                {metrics.fiveHourPace && metrics.fiveHourPace.state !== 'idle' ? (
+                  <PaceText pace={metrics.fiveHourPace} now={now} />
+                ) : (
+                  <span className="tabular-nums">
+                    {metrics.fiveHourSessionCount}{' '}
+                    {metrics.fiveHourSessionCount === 1 ? 'session' : 'sessions'}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -787,33 +795,44 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             </div>
           </div>
 
-          <div
-            className={`mt-2.5 w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)] ${
-              plan.hasFiveHourGate ? 'h-1.5' : 'h-2.5'
-            }`}
-          >
+          <div className="relative mt-2.5">
             <div
-              className="h-full origin-left transition-transform duration-300 ease-out"
-              style={{
-                transform: `scaleX(${Math.min(1, metrics.weeklyPercent / 100)})`,
-                backgroundColor: getBarColorVar(metrics.weeklyStatusLevel),
-              }}
-            />
+              className={`w-full overflow-hidden rounded-full bg-[var(--cw-track-bg)] ${
+                plan.hasFiveHourGate ? 'h-1.5' : 'h-2.5'
+              }`}
+            >
+              <div
+                className="h-full origin-left transition-transform duration-300 ease-out"
+                style={{
+                  transform: `scaleX(${Math.min(1, metrics.weeklyPercent / 100)})`,
+                  backgroundColor: getBarColorVar(metrics.weeklyStatusLevel),
+                }}
+              />
+            </div>
+            <PaceMarker pace={metrics.weeklyPace} />
           </div>
 
           <div className="mt-2 flex items-center justify-between text-[11.5px] text-[var(--cw-text-muted)]">
             <span className="font-mono tabular-nums">
               Resets {formatResetSchedule(metrics.weeklyResetAt)}
             </span>
-            <span className="tabular-nums">
-              {metrics.projectedDaysRemaining !== null
-                ? metrics.projectedDaysRemaining >= 7
-                  ? '7+ days runway'
-                  : `~${metrics.projectedDaysRemaining.toFixed(1)}d runway at pace`
-                : 'No burn yet'}
-            </span>
+            {metrics.weeklyPace ? (
+              <PaceText pace={metrics.weeklyPace} now={now} />
+            ) : (
+              <span className="tabular-nums">No usage yet</span>
+            )}
           </div>
         </div>
+
+        {(metrics.modelLimits.length > 0 || metrics.extraUsage) && (
+          <div className="border-t border-[var(--cw-border-subtle)] pt-3">
+            <ExtraLimitRows
+              modelLimits={metrics.modelLimits}
+              extraUsage={metrics.extraUsage}
+              now={now}
+            />
+          </div>
+        )}
       </div>
 
       {/* Section 3: Token Usage & Cached Usage */}
