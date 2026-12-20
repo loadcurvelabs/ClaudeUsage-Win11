@@ -422,6 +422,44 @@ function createUsageFetchGate(fetchFn, opts = {}) {
   return { get, reset };
 }
 
+/**
+ * Failure reasons that mean a route has no working sign-in (as opposed to a
+ * temporary problem such as a network error or an unexpected HTTP status).
+ */
+const SIGNED_OUT_REASONS = new Set(['not-signed-in', 'no-local-oauth', 'auth-expired', 'oauth-expired']);
+
+function isSignedOutReason(reason) {
+  return SIGNED_OUT_REASONS.has(reason);
+}
+
+/**
+ * Picks the failure to report when both account routes (claude.ai session and
+ * Claude Code OAuth) failed. The result carries `signedOut: true` only when
+ * neither route has a working sign-in, so the UI can drop the last live reading.
+ * Any other failure (network, HTTP error, changed format) keeps `signedOut` false.
+ */
+function pickAccountFailure(webResult, oauthResult) {
+  const web = webResult || { ok: false, reason: 'not-signed-in' };
+  const oauth = oauthResult || { ok: false, reason: 'no-local-oauth' };
+
+  if (isSignedOutReason(web.reason) && isSignedOutReason(oauth.reason)) {
+    // Prefer an expired sign-in over "never signed in": it tells the user to reconnect.
+    for (const reason of ['auth-expired', 'oauth-expired']) {
+      if (web.reason === reason) return { ...web, signedOut: true };
+      if (oauth.reason === reason) return { ...oauth, signedOut: true };
+    }
+    return { ok: false, reason: 'not-signed-in', signedOut: true };
+  }
+
+  const priority = ['schema-changed', 'invalid-payload', 'network-error'];
+  for (const reason of priority) {
+    if (web.reason === reason) return { ...web, signedOut: false };
+    if (oauth.reason === reason) return { ...oauth, signedOut: false };
+  }
+  const other = isSignedOutReason(web.reason) ? oauth : web;
+  return { ...other, ok: false, signedOut: false };
+}
+
 module.exports = {
   SEVEN_DAYS_MS,
   mapModelName,
@@ -435,4 +473,6 @@ module.exports = {
   pickActiveOrg,
   parseRetryAfterSeconds,
   createUsageFetchGate,
+  isSignedOutReason,
+  pickAccountFailure,
 };

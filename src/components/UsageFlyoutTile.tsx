@@ -40,6 +40,7 @@ import {
   UsageCalibration,
 } from '../types/claude';
 import { ClaudeCodeSpinner } from './ClaudeMark';
+import { formatAgo, type AccountSyncStatus } from '../lib/accountStatus';
 
 interface UsageFlyoutTileProps {
   metrics: DerivedUsageMetrics;
@@ -53,6 +54,7 @@ interface UsageFlyoutTileProps {
   nextAutoSyncAt: number | null;
   calibration: UsageCalibration | null;
   liveAccountUsage: LiveAccountUsage | null;
+  accountSyncStatus: AccountSyncStatus;
   isConnectingAccount: boolean;
   dataSource: DataSource;
   onSelectPlan: (planId: PlanId) => void;
@@ -112,6 +114,13 @@ function StatusCaption({ level, label }: { level: StatusLevel; label: string }) 
   );
 }
 
+const ACCOUNT_BADGE: Record<AccountSyncStatus, { label: string; color: string }> = {
+  live: { label: 'Authorized', color: 'var(--cw-nominal-icon)' },
+  stale: { label: 'Not updating', color: 'var(--cw-warning)' },
+  'signed-out': { label: 'Signed out', color: 'var(--cw-warning)' },
+  'not-linked': { label: 'Not linked', color: 'var(--cw-text-muted)' },
+};
+
 function formatSyncAgo(now: number, lastSyncedAt: number): string {
   const sec = Math.max(0, Math.floor((now - lastSyncedAt) / 1000));
   if (sec < 10) return 'Just synced';
@@ -134,6 +143,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
   nextAutoSyncAt,
   calibration,
   liveAccountUsage,
+  accountSyncStatus,
   isConnectingAccount,
   dataSource,
   onSelectPlan,
@@ -416,13 +426,9 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 </span>
                 <span
                   className="text-[11px] font-medium"
-                  style={{
-                    color: liveAccountUsage
-                      ? 'var(--cw-nominal-icon)'
-                      : 'var(--cw-text-muted)',
-                  }}
+                  style={{ color: ACCOUNT_BADGE[accountSyncStatus].color }}
                 >
-                  {liveAccountUsage ? 'Authorized' : 'Not linked'}
+                  {ACCOUNT_BADGE[accountSyncStatus].label}
                 </span>
               </div>
 
@@ -438,6 +444,12 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                         ? 'Claude Code OAuth'
                         : 'Claude.ai session'}
                     </span>
+                    {accountSyncStatus === 'stale' ? (
+                      <span className="block mt-0.5" style={{ color: 'var(--cw-warning)' }}>
+                        Can't reach Claude · showing last reading from{' '}
+                        {formatAgo(now, liveAccountUsage.fetchedAt)}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -477,6 +489,14 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                     <Link2 className="h-3.5 w-3.5" />
                     {isConnectingAccount ? 'Waiting for Claude sign-in...' : 'Connect Claude Account'}
                   </button>
+                  {accountSyncStatus === 'signed-out' ? (
+                    <p
+                      className="mb-1.5 text-[10.5px] leading-relaxed"
+                      style={{ color: 'var(--cw-warning)' }}
+                    >
+                      Your Claude sign-in has ended, so live account usage has stopped. Reconnect to resume.
+                    </p>
+                  ) : null}
                   <p className="mt-1.5 text-[10.5px] text-[var(--cw-text-muted)] leading-relaxed">
                     Signs into claude.ai directly on your Windows PC (or reads your local Claude Code OAuth login). Credentials never leave your device.
                   </p>
@@ -1175,7 +1195,13 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             </span>
           ) : (
             <span>
-              {formatSyncAgo(now, lastSyncedAt)}
+              {accountSyncStatus === 'stale' && liveAccountUsage ? (
+                <span style={{ color: 'var(--cw-warning)' }}>
+                  Last reading {formatAgo(now, liveAccountUsage.fetchedAt)}
+                </span>
+              ) : (
+                formatSyncAgo(now, liveAccountUsage ? liveAccountUsage.fetchedAt : lastSyncedAt)
+              )}
               <span className="mx-1.5">·</span>
               {syncIntervalMinutes === 0
                 ? 'Manual pull'
@@ -1196,7 +1222,9 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 style={{ color: 'var(--cw-accent-soft)' }}
                 className="font-medium hover:underline"
               >
-                {calibration !== null
+                {accountSyncStatus === 'signed-out'
+                  ? 'Signed out · Reconnect'
+                  : calibration !== null
                   ? 'Calibrated'
                   : dataSource === 'local-logs'
                     ? 'Connect Claude'

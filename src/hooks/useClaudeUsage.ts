@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildScenarioSessions,
   getPresetTokenProfile,
@@ -28,6 +28,7 @@ import {
 } from '../types/claude';
 import type { ClaudeAccountUsageResult } from '../types/desktop';
 import { aggregateTokenTelemetry, computeNextWeeklyReset } from '../lib/usageMath';
+import { getAccountSyncStatus } from '../lib/accountStatus';
 
 const STORAGE_KEY = 'win11_claude_usage_widget_v2';
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
@@ -48,6 +49,8 @@ interface PersistedState {
   theme: ThemeId;
   calibration: UsageCalibration | null;
   liveAccountUsage: LiveAccountUsage | null;
+  /** True when a linked account lost its sign-in (cleared by reconnecting or disconnecting). */
+  accountSignedOut: boolean;
   dataSource: DataSource;
 }
 
@@ -109,6 +112,7 @@ function loadInitialState(): PersistedState {
           theme,
           calibration: parsed.calibration ?? null,
           liveAccountUsage: parsed.liveAccountUsage ?? null,
+          accountSignedOut: parsed.accountSignedOut === true,
           dataSource,
         };
       }
@@ -131,6 +135,7 @@ function loadInitialState(): PersistedState {
       theme: 'obsidian',
       calibration: null,
       liveAccountUsage: null,
+      accountSignedOut: false,
       dataSource: 'local-logs',
     };
   }
@@ -147,12 +152,16 @@ function loadInitialState(): PersistedState {
     theme: 'obsidian',
     calibration: null,
     liveAccountUsage: null,
+    accountSignedOut: false,
     dataSource: 'sample',
   };
 }
 
 export function useClaudeUsage() {
   const [state, setState] = useState<PersistedState>(loadInitialState);
+  // Latest live reading, readable from async callbacks without re-creating them.
+  const liveAccountUsageRef = useRef<LiveAccountUsage | null>(state.liveAccountUsage);
+  liveAccountUsageRef.current = state.liveAccountUsage;
   const [now, setNow] = useState<number>(() => Date.now());
   const [lastToast, setLastToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -191,6 +200,7 @@ export function useClaudeUsage() {
         ...prev,
         activePlan: autoSwitchPlan && result.detectedPlan ? result.detectedPlan : prev.activePlan,
         liveAccountUsage: live,
+        accountSignedOut: false,
         calibration: null,
         lastSyncedAt: Date.now(),
         dataSource: 'claude-account',
@@ -256,11 +266,31 @@ export function useClaudeUsage() {
           }
           return true;
         }
+        if (res.signedOut) {
+          // No route has a working sign-in: drop the last reading so it is not shown as live.
+          const wasLinked = liveAccountUsageRef.current !== null;
+          setState((prev) => {
+            if (prev.liveAccountUsage === null && (prev.accountSignedOut || !wasLinked)) {
+              return prev;
+            }
+            return {
+              ...prev,
+              liveAccountUsage: null,
+              accountSignedOut: true,
+              dataSource: prev.sessions.some((s) => s.id.startsWith('local-'))
+                ? 'local-logs'
+                : 'manual',
+            };
+          });
+          if (wasLinked) triggerRefreshPulse();
+          if (wasLinked || (!silent && res.reason !== 'not-signed-in')) {
+            showToast('Signed out of Claude · click Connect Claude Account to reconnect');
+          }
+          return false;
+        }
         if (!silent && res.reason === 'rate-limited') {
           const mins = Math.max(1, Math.ceil((res.retryAfterSec ?? 600) / 60));
           showToast(`Claude rate limit active · backing off for ~${mins}m`);
-        } else if (!silent && (res.reason === 'auth-expired' || res.reason === 'oauth-expired')) {
-          showToast('Claude session expired · click Connect Claude Account to re-authorize');
         } else if (!silent && (res.reason === 'schema-changed' || res.reason === 'invalid-payload')) {
           showToast('Claude changed its usage format · using local logs until the widget is updated');
         } else if (!silent && res.reason === 'network-error') {
@@ -271,7 +301,7 @@ export function useClaudeUsage() {
       }
       return false;
     },
-    [applyAccountUsageResult, showToast]
+    [applyAccountUsageResult, showToast, triggerRefreshPulse]
   );
 
   const connectClaudeAccount = useCallback(async () => {
@@ -309,6 +339,7 @@ export function useClaudeUsage() {
     setState((prev) => ({
       ...prev,
       liveAccountUsage: null,
+      accountSignedOut: false,
       dataSource: prev.sessions.some((s) => s.id.startsWith('local-')) ? 'local-logs' : 'manual',
     }));
     triggerRefreshPulse();
@@ -549,6 +580,7 @@ export function useClaudeUsage() {
         sessions: buildScenarioSessions(scenario, prev.activePlan),
         calibration: null,
         liveAccountUsage: null,
+        accountSignedOut: false,
         dataSource: 'sample',
       }));
       triggerRefreshPulse();
@@ -830,6 +862,13 @@ export function useClaudeUsage() {
     theme: state.theme,
     calibration: state.calibration,
     liveAccountUsage: state.liveAccountUsage,
+    accountSignedOut: state.accountSignedOut,
+    accountSyncStatus: getAccountSyncStatus(
+      state.liveAccountUsage,
+      state.accountSignedOut,
+      now,
+      state.syncIntervalMinutes
+    ),
     dataSource: state.dataSource,
     syncIntervalMinutes: state.syncIntervalMinutes,
     lastSyncedAt: state.lastSyncedAt,
