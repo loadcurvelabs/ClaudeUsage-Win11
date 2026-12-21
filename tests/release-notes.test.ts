@@ -31,14 +31,14 @@ describe('buildReleaseNotes', () => {
   it('includes the changes and both download names', () => {
     const notes = buildReleaseNotes(readme, '1.2.0');
     expect(notes).toContain("## What's new\n\n- **New**: Thing one.");
-    expect(notes).toContain('Claude-Usage-Widget-Setup-1.2.0.exe');
-    expect(notes).toContain('Claude-Usage-Widget-Portable-1.2.0.exe');
+    expect(notes).toContain('Usage-Widget-for-Claude-Setup-1.2.0.exe');
+    expect(notes).toContain('Usage-Widget-for-Claude-Portable-1.2.0.exe');
   });
 
   it('still lists downloads when the README has no entry', () => {
     const notes = buildReleaseNotes(readme, '9.9.9');
     expect(notes).not.toContain("What's new");
-    expect(notes).toContain('Claude-Usage-Widget-Setup-9.9.9.exe');
+    expect(notes).toContain('Usage-Widget-for-Claude-Setup-9.9.9.exe');
   });
 
   it('finds the entry for the current package version in the real README', () => {

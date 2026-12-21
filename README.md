@@ -22,8 +22,10 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 
 | File | Use it if |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-<version>.exe` | You want a normal install with a Start Menu shortcut, an optional launch at startup and automatic updates. **Recommended.** |
-| `Claude Usage Widget-Portable-<version>.exe` | You want a single `.exe` that runs without installing anything, for example from a USB stick. It doesn't auto-update. |
+| `Usage-Widget-for-Claude-Setup-<version>.exe` | You want a normal install with a Start Menu shortcut, an optional launch at startup and automatic updates. **Recommended.** |
+| `Usage-Widget-for-Claude-Portable-<version>.exe` | You want a single `.exe` that runs without installing anything, for example from a USB stick. It doesn't auto-update. |
+
+Releases up to v1.3.2 name these files `Claude-Usage-Widget-Setup-<version>.exe` and `Claude-Usage-Widget-Portable-<version>.exe`.
 
 > **First run**: If Windows SmartScreen says *"Windows protected your PC"*, click **More info**, then **Run anyway**. To avoid prebuilt binaries entirely, build from source (see [Quick Start](#quick-start-build-windows-11-exe)).
 
@@ -34,13 +36,13 @@ Every release includes `SHA256SUMS.txt` and a GitHub build provenance attestatio
 Check the SHA-256 checksum in PowerShell and compare it with the matching line in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\Claude-Usage-Widget-Setup-<version>.exe -Algorithm SHA256
+Get-FileHash .\Usage-Widget-for-Claude-Setup-<version>.exe -Algorithm SHA256
 ```
 
 Or verify the attestation with the [GitHub CLI](https://cli.github.com/):
 
 ```powershell
-gh attestation verify .\Claude-Usage-Widget-Setup-<version>.exe --repo loadcurvelabs/ClaudeUsage-Win11
+gh attestation verify .\Usage-Widget-for-Claude-Setup-<version>.exe --repo loadcurvelabs/ClaudeUsage-Win11
 ```
 
 ## Screenshots
@@ -113,8 +115,8 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 
 | Artifact | Description |
 | :--- | :--- |
-| `Claude Usage Widget-Setup-<version>.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
-| `Claude Usage Widget-Portable-<version>.exe` | Standalone portable executable—run directly with no installation |
+| `Usage-Widget-for-Claude-Setup-<version>.exe` | One-click Windows 11 installer (Start Menu shortcut + optional **Launch at Windows Startup**) |
+| `Usage-Widget-for-Claude-Portable-<version>.exe` | Standalone portable executable—run directly with no installation |
 
 ---
 

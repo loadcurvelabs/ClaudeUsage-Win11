@@ -17,8 +17,8 @@ function syncDocsVersion() {
     const original = fs.readFileSync(filePath, 'utf8');
     const updated = original
       .replace(/version-\d+\.\d+\.\d+-cc785c/g, `version-${version}-cc785c`)
-      .replace(/Claude Usage Widget-Setup-\d+\.\d+\.\d+\.exe/g, `Claude Usage Widget-Setup-${version}.exe`)
-      .replace(/Claude Usage Widget-Portable-\d+\.\d+\.\d+\.exe/g, `Claude Usage Widget-Portable-${version}.exe`);
+      .replace(/Usage-Widget-for-Claude-Setup-\d+\.\d+\.\d+\.exe/g, `Usage-Widget-for-Claude-Setup-${version}.exe`)
+      .replace(/Usage-Widget-for-Claude-Portable-\d+\.\d+\.\d+\.exe/g, `Usage-Widget-for-Claude-Portable-${version}.exe`);
     if (updated !== original) {
       fs.writeFileSync(filePath, updated, 'utf8');
       console.log(`Synced ${relPath} to v${version}`);
