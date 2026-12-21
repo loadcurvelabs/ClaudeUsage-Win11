@@ -19,7 +19,7 @@ export default defineConfig(() => {
       tailwindcss(),
       thirdPartyLicenses({
         projectRoot: import.meta.dirname,
-        appName: 'Claude Usage Widget',
+        appName: 'Usage Widget for Claude',
         extraPackages: ['tailwindcss'],
       }),
     ],

@@ -1,4 +1,4 @@
-# Claude Usage — Windows 11 Taskbar Widget
+# Usage Widget for Claude — Windows 11 Taskbar Widget
 
 A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile for monitoring your **Claude Pro**, **Claude Max 5x**, and **Claude Max 20x (Ultra)** subscription usage, prompt-cache telemetry, and reset timers—running 100% locally on your PC.
 
@@ -14,7 +14,7 @@ Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
 ## About
 
-**Claude Usage Widget** is a local-first Windows 11 desktop widget with a Fluent-styled flyout, built with Electron, for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
+**Usage Widget for Claude** is a local-first Windows 11 desktop widget with a Fluent-styled flyout, built with Electron, for Claude Pro, Claude Max 5x, and Claude Max 20x (Ultra) subscribers who want instant visibility into their real quota percentages, reset timers, and prompt-cache efficiency without leaving their desktop or triggering aggressive rate limits.
 
 ## Download
 
@@ -134,7 +134,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 
 ## Connecting Your Claude Account (Local Only)
 
-1. Launch **Claude Usage Widget** on Windows 11.
+1. Launch **Usage Widget for Claude** on Windows 11.
 2. Click the taskbar widget (or system tray icon) to open the Fluent flyout tile.
 3. Click **Connect Claude** in the footer (or open the Account & Calibration icon in the header / right-click tray menu -> **Connect Claude Account...**).
 4. Sign into your `claude.ai` account in the local Electron sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
@@ -201,7 +201,7 @@ Released under the [MIT License](LICENSE). Copyright © 2026 Intelliwan Ltd, tra
 
 The app bundles open-source components (React, Lucide icons, Tailwind CSS, electron-updater, koffi, and the DM Sans, Plus Jakarta Sans and JetBrains Mono fonts) under their own licences. `npm run build` writes their full licence texts to `dist/third-party-licenses.txt`, which ships with the app and opens from **About & Privacy → Open-source licences** in the Usage Logger. Electron and Chromium licences are installed next to the app as `LICENSE.electron.txt` and `LICENSES.chromium.html`.
 
-Claude Usage Widget is an independent project and is not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic, PBC.
+Usage Widget for Claude is an independent project and is not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic, PBC.
 
 ---
 

@@ -25,7 +25,7 @@ export function buildReleaseNotes(readme, version) {
   const tag = version.startsWith('v') ? version : `v${version}`;
   const changes = extractRevisionNotes(readme, tag);
   return [
-    `Claude Usage Widget ${tag} for Windows 11 (x64), by [Loadcurve Labs](https://loadcurvelabs.com).`,
+    `Usage Widget for Claude ${tag} for Windows 11 (x64), by [Loadcurve Labs](https://loadcurvelabs.com).`,
     '',
     changes ? `## What's new\n\n${changes}` : null,
     changes ? '' : null,

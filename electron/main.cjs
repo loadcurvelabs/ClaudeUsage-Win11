@@ -669,7 +669,7 @@ function openLoggerWindow() {
     frame: false,
     transparent: false,
     backgroundColor: '#0e1015',
-    title: 'Claude Usage Logger',
+    title: 'Usage Logger',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -924,7 +924,7 @@ function buildAppMenu() {
       },
     },
     {
-      label: 'Quit Claude Usage Widget',
+      label: 'Quit Usage Widget for Claude',
       click: () => {
         stopKeepOnTopLoop();
         app.isQuiting = true;
@@ -941,7 +941,7 @@ function rebuildTrayMenu() {
 
 function createTray() {
   tray = new Tray(createDefaultTrayIcon());
-  tray.setToolTip('Claude Usage Widget — Click to open');
+  tray.setToolTip('Usage Widget for Claude — Click to open');
   tray.on('click', () => toggleFlyout());
   rebuildTrayMenu();
 }

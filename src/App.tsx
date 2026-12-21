@@ -322,7 +322,7 @@ export default function App() {
                 textShadow: 'var(--cw-desktop-shadow)',
               }}
             >
-              Claude Usage
+              Usage Widget
             </span>
           </button>
 
