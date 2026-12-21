@@ -67,6 +67,8 @@ export interface ClaudeWidgetDesktopAPI {
   /** Opens the Loadcurve Labs website in the default browser. */
   openWebsite?: () => void;
   hideFlyout: () => void;
+  /** Asks the main process to size the flyout window to this height (CSS px). */
+  setFlyoutHeight?: (height: number) => void;
   showWidgetContextMenu: () => void;
   windowAction: (action: 'minimize' | 'maximize' | 'close') => void;
   readLocalLogs: () => Promise<LocalLogsResult>;

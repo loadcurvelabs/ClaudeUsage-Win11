@@ -476,35 +476,40 @@ function positionTaskbarWidget() {
   widgetWindow.setPosition(x, y, false);
 }
 
+// Height the flyout's content needs, reported by the renderer. The window is sized
+// to fit it so the tile doesn't scroll; 728 is used until the first report.
+let flyoutContentHeight = 728;
+const FLYOUT_MIN_HEIGHT = 240;
+const FLYOUT_MAX_HEIGHT = 2000;
+
 function positionFlyoutNearAnchor() {
   if (!flyoutWindow || flyoutWindow.isDestroyed()) return;
 
   const display = screen.getPrimaryDisplay();
   const { workArea } = display;
-  const targetHeight = Math.min(728, Math.max(580, workArea.height - 16));
-  const winBounds = flyoutWindow.getBounds();
-  if (winBounds.height !== targetHeight) {
-    flyoutWindow.setSize(winBounds.width, targetHeight, false);
-  }
-  const finalBounds = flyoutWindow.getBounds();
+  // Fit the content, but never taller than the space above the taskbar; on very
+  // short screens the tile scrolls as a fallback.
+  const height = Math.max(
+    Math.min(FLYOUT_MIN_HEIGHT, workArea.height - 16),
+    Math.min(flyoutContentHeight, workArea.height - 16)
+  );
+  const { width } = flyoutWindow.getBounds();
 
   let x = workArea.x + 12;
   if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
     const wb = widgetWindow.getBounds();
-    x = lastTrayState.widgetPosition === 'right' ? wb.x + wb.width - finalBounds.width : wb.x;
+    x = lastTrayState.widgetPosition === 'right' ? wb.x + wb.width - width : wb.x;
   } else if (tray) {
     const tb = tray.getBounds();
     if (tb && tb.width > 0) {
-      x = Math.round(tb.x + tb.width / 2 - finalBounds.width / 2);
+      x = Math.round(tb.x + tb.width / 2 - width / 2);
     }
   }
 
-  x = Math.max(
-    workArea.x + 12,
-    Math.min(x, workArea.x + workArea.width - finalBounds.width - 12)
-  );
-  const y = workArea.y + workArea.height - finalBounds.height - 8;
-  flyoutWindow.setPosition(x, y, false);
+  x = Math.max(workArea.x + 12, Math.min(x, workArea.x + workArea.width - width - 12));
+  // Bottom edge stays 8px above the taskbar whatever the height.
+  const y = workArea.y + workArea.height - height - 8;
+  flyoutWindow.setBounds({ x, y, width, height }, false);
 }
 
 let lastFlyoutBlurHideAt = 0;
@@ -1045,6 +1050,18 @@ ipcMain.on('claude-widget:open-website', () => {
 
 ipcMain.on('claude-widget:show-notification', (_event, payload) => {
   showUsageNotification(payload);
+});
+
+ipcMain.on('claude-widget:set-flyout-height', (event, height) => {
+  if (!flyoutWindow || flyoutWindow.isDestroyed()) return;
+  if (event.sender !== flyoutWindow.webContents) return;
+  if (typeof height !== 'number' || !Number.isFinite(height)) return;
+  const next = Math.round(Math.min(FLYOUT_MAX_HEIGHT, Math.max(FLYOUT_MIN_HEIGHT, height)));
+  if (next === flyoutContentHeight) return;
+  flyoutContentHeight = next;
+  // Resize straight away while it is open (e.g. a drawer opens); otherwise the
+  // next show picks the new height up.
+  if (flyoutWindow.isVisible()) positionFlyoutNearAnchor();
 });
 
 ipcMain.on('claude-widget:hide-flyout', () => {

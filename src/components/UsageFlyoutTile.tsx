@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -9,6 +9,8 @@ import {
   Link2,
   Lock,
   LogOut,
+  Maximize2,
+  Minimize2,
   Palette,
   Plus,
   RefreshCw,
@@ -72,9 +74,13 @@ interface UsageFlyoutTileProps {
   onClose: () => void;
   openAboutKey?: number;
   standalone?: boolean;
+  /** Called with the tile content's natural height in CSS pixels (standalone only). */
+  onContentHeightChange?: (height: number) => void;
 }
 
 type BreakdownTab = 'model' | 'surface' | 'daily';
+
+const COMPACT_STORAGE_KEY = 'win11_claude_usage_flyout_compact_v1';
 
 function getBarColorVar(level: StatusLevel): string {
   if (level === 'critical') return 'var(--cw-critical)';
@@ -161,11 +167,42 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
   onClose,
   openAboutKey = 0,
   standalone = false,
+  onContentHeightChange,
 }) => {
   const { plan } = metrics;
   const [tokenScope, setTokenScope] = useState<'5h' | 'daily' | 'weekly'>('5h');
   const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('model');
   const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
+  const [compact, setCompact] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(COMPACT_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCompact = () => {
+    setCompact((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(COMPACT_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        /* storage unavailable: keep the choice for this session only */
+      }
+      return next;
+    });
+  };
+  // Reports the natural height of everything in the tile so the desktop flyout
+  // window can be sized to fit it instead of scrolling.
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || !onContentHeightChange || typeof ResizeObserver === 'undefined') return;
+    const report = () => onContentHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    report();
+    return () => observer.disconnect();
+  }, [onContentHeightChange]);
   const [activeDrawer, setActiveDrawer] = useState<
     'none' | 'sync' | 'theme' | 'calibrate' | 'about'
   >('none');
@@ -265,6 +302,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
       }}
       className={containerClass}
     >
+      <div ref={contentRef}>
       {/* Section 1: Plan Header, Actions & Inline Plan Switcher */}
       <div className="px-5 pt-4 pb-3.5">
         <div className="flex items-start justify-between gap-3">
@@ -297,6 +335,18 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={toggleCompact}
+              title={compact ? 'Full view' : 'Mini view'}
+              aria-label={compact ? 'Switch to full view' : 'Switch to mini view'}
+              aria-pressed={compact}
+              style={{ borderRadius: 'var(--cw-radius-control)' }}
+              className="flex h-8 w-8 items-center justify-center text-[var(--cw-text-muted)] transition-colors duration-150 hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)]"
+            >
+              {compact ? <Maximize2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
+            </button>
+
             <button
               type="button"
               onClick={onManualSync}
@@ -392,6 +442,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
         </div>
 
         {/* Inline Plan Switcher (Pro / Max 5x / Max 20x) */}
+        {!compact && (
         <div
           className="mt-3.5 grid grid-cols-3 gap-1 bg-[var(--cw-well-bg)] p-1"
           style={{ borderRadius: 'var(--cw-radius-control)' }}
@@ -416,6 +467,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             );
           })}
         </div>
+        )}
 
         {/* Local Claude Account Sync & Manual GUI % Calibration Drawer */}
         {activeDrawer === 'calibrate' && (
@@ -840,6 +892,8 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
         )}
       </div>
 
+      {!compact && (
+      <>
       {/* Section 3: Token Usage & Cached Usage */}
       <div className="border-t border-[var(--cw-border-subtle)] px-5 py-3.5">
         <div className="flex items-center justify-between gap-2">
@@ -1160,11 +1214,15 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
         )}
       </div>
 
+      </>
+      )}
+
       {/* Section 5: Quick-Log Bar & Sync Status Footer */}
       <div className="border-t border-[var(--cw-border-subtle)] bg-[var(--cw-chrome-bg)] px-5 py-3">
         {/* Quick-log buttons on their own row; sync status and links below in two fixed rows,
-            each with one item on the left and one on the right. */}
-        <div className="flex items-center gap-1.5">
+            each with one item on the left and one on the right. Compact view keeps only the status rows. */}
+        {!compact && (
+        <div className="mb-2.5 flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => onQuickLog('sonnet', 'code')}
@@ -1193,8 +1251,9 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             Fable 5.2
           </button>
         </div>
+        )}
 
-        <div className="mt-2.5 flex items-center justify-between gap-3 text-[10.5px] text-[var(--cw-text-faint)]">
+        <div className="flex items-center justify-between gap-3 text-[10.5px] text-[var(--cw-text-faint)]">
           {isSyncing ? (
             <span
               className="inline-flex items-center gap-1 font-medium"
@@ -1270,6 +1329,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             About &amp; Privacy
           </button>
         </div>
+      </div>
       </div>
     </div>
   );

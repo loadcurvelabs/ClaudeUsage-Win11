@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Check, Layers, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { ClaudeMark } from './components/ClaudeMark';
 import { TaskbarWidget } from './components/TaskbarWidget';
@@ -18,6 +18,9 @@ function getDesktopMode(): 'widget' | 'tray' | 'logger' | null {
   if (param === 'widget' || param === 'tray' || param === 'logger') return param;
   return null;
 }
+
+/** Vertical padding (2 x 6px) plus the tile border (2 x 1px) around the flyout content. */
+const FLYOUT_FRAME_PX = 14;
 
 export default function App() {
   const desktopMode = getDesktopMode();
@@ -61,6 +64,12 @@ export default function App() {
     applyScenario,
     resetFiveHourWindow,
   } = useClaudeUsage();
+
+  // Tray flyout: the window is sized to the tile's content (plus the p-1.5 padding
+  // and the tile's 1px border on each side) so it never needs to scroll.
+  const reportFlyoutHeight = useCallback((contentHeight: number) => {
+    window.claudeWidgetDesktop?.setFlyoutHeight?.(contentHeight + FLYOUT_FRAME_PX);
+  }, []);
 
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(true);
   const [isLoggerOpen, setIsLoggerOpen] = useState(true);
@@ -202,6 +211,7 @@ export default function App() {
           onOpenLogger={() => window.claudeWidgetDesktop?.openLogger()}
           onClose={() => window.claudeWidgetDesktop?.hideFlyout()}
           openAboutKey={openAboutKey}
+          onContentHeightChange={reportFlyoutHeight}
         />
       </div>
     );

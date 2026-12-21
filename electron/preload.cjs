@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('claudeWidgetDesktop', {
   hideFlyout() {
     ipcRenderer.send('claude-widget:hide-flyout');
   },
+  setFlyoutHeight(height) {
+    ipcRenderer.send('claude-widget:set-flyout-height', height);
+  },
   showWidgetContextMenu() {
     ipcRenderer.send('claude-widget:show-widget-menu');
   },
