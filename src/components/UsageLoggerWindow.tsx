@@ -48,6 +48,7 @@ import {
   UsageSession,
 } from '../types/claude';
 import { ClaudeMark } from './ClaudeMark';
+import { PublisherLink } from './PublisherLink';
 import { ExtraLimitRows } from './UsageExtras';
 import { UsageHistoryChart } from './UsageHistoryChart';
 import { ALERT_THRESHOLD_CHOICES } from '../lib/alerts';
@@ -1023,8 +1024,8 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
               Zero analytics, telemetry, or third-party servers. All logs, settings, and Claude sign-in sessions stay exclusively on your Windows PC and communicate directly with Anthropic only when you authorize sync. The installed app also checks GitHub Releases for updates, which you can turn off from the tray menu.
             </p>
             <p className="text-[11px] text-[var(--cw-text-faint)] leading-relaxed">
-              Independent project by Loadcurve Labs, not affiliated with or endorsed by Anthropic. Claude is a
-              trademark of Anthropic, PBC.{' '}
+              Made by <PublisherLink />, a trading name of Intelliwan Ltd. An independent project, not
+              affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic, PBC.{' '}
               <a
                 href="third-party-licenses.txt"
                 target="_blank"

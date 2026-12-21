@@ -64,6 +64,8 @@ export interface ClaudeWidgetDesktopAPI {
   toggleFlyout: () => void;
   openLogger: () => void;
   openLicenses: () => void;
+  /** Opens the Loadcurve Labs website in the default browser. */
+  openWebsite?: () => void;
   hideFlyout: () => void;
   showWidgetContextMenu: () => void;
   windowAction: (action: 'minimize' | 'maximize' | 'close') => void;

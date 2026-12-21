@@ -39,5 +39,8 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   runAfterFinish: true
+  # "Publisher" in Settings > Apps comes from package.json author.name;
+  # its "More info" link points at the publisher's website.
+  uninstallUrlInfoAbout: https://loadcurvelabs.com
 portable:
   artifactName: "${productName}-Portable-${version}.${ext}"

@@ -41,6 +41,7 @@ import {
 } from '../types/claude';
 import { ClaudeCodeSpinner } from './ClaudeMark';
 import { ExtraLimitRows, PaceMarker, PaceText } from './UsageExtras';
+import { PublisherLink } from './PublisherLink';
 import { formatAgo, type AccountSyncStatus } from '../lib/accountStatus';
 
 interface UsageFlyoutTileProps {
@@ -704,6 +705,11 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 <span className="font-mono text-[10.5px]">.claude</span> logs never leave your device. Authorized sync requests talk directly to Anthropic only. The installed app checks GitHub Releases for updates (no personal data sent); turn this off from the tray menu.
               </p>
             </div>
+
+            <p className="border-t border-[var(--cw-border-subtle)] pt-2 text-[10.5px] text-[var(--cw-text-faint)] leading-relaxed">
+              Made by <PublisherLink />, a trading name of Intelliwan Ltd. Not affiliated with
+              Anthropic.
+            </p>
           </div>
         )}
       </div>
