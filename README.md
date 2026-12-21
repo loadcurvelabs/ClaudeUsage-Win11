@@ -4,7 +4,7 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.2-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.3-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -210,6 +210,10 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.3` — 2026-12-21
+- **Download names**: The installer and portable app are now `Usage-Widget-for-Claude-Setup-<version>.exe` and `Usage-Widget-for-Claude-Portable-<version>.exe`, with no spaces, so the file you build or download matches the name on the release page and in `SHA256SUMS.txt`. Installed copies update as usual; this first update may download the full installer instead of only the changes.
+- README: download tables and verification commands use the exact file names.
 
 ### `v1.3.2` — 2026-12-21
 - **New name and icon**: The app now shows as **Usage Widget for Claude**, with its own icon (two usage bars and a pace marker) for the app, installer and Start menu. The Usage Logger window is titled **Usage Logger**. Existing installs update in place and keep their settings, history and Claude sign-in.
