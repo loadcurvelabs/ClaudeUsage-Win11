@@ -18,6 +18,8 @@ publish:
   repo: ClaudeUsage-Win11
   releaseType: draft
 win:
+  # App, installer and uninstaller icon. Source: assets/icon.svg.
+  icon: assets/icon.ico
   target:
     - target: nsis
       arch:

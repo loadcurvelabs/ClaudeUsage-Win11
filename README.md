@@ -147,6 +147,8 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 ## Project Structure
 
 ```text
+├── assets/
+│   └── icon.svg / icon.ico / icon.png  # App icon (source SVG; .ico holds 16–256 px for Windows)
 ├── electron/
 │   ├── main.cjs            # Electron main process (taskbar widget, tray, flyout, local auth & sync)
 │   ├── usage-core.cjs      # Pure, unit-tested helpers: JSONL log parser, usage payload parser, plan detection
