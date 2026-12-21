@@ -59,7 +59,8 @@ jobs:
             git push origin "$TAG"
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Claude Usage Widget $TAG for Windows 11 (x64), by Loadcurve Labs (https://loadcurvelabs.com)."
+            node scripts/release-notes.mjs "$TAG" release-notes.md
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file release-notes.md
           fi
 
       - name: Build and publish to GitHub Releases
