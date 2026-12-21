@@ -5,6 +5,8 @@ name: Release
 #   - Actions tab > Release > Run workflow (on main), or
 #   - push a tag like v1.2.0 that matches package.json "version".
 # Builds are signed when the Azure Artifact Signing (or .pfx) settings are configured.
+# Each release also carries SHA256SUMS.txt and a GitHub build provenance attestation
+# for the .exe files (see README "Verifying a Download").
 on:
   workflow_dispatch:
   push:
@@ -12,6 +14,10 @@ on:
 
 permissions:
   contents: write
+  # Build provenance attestations (actions/attest)
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 jobs:
   release:
@@ -73,6 +79,46 @@ jobs:
           # Alternative: a .pfx code-signing certificate (base64) and password.
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+      # GitHub stores uploaded files with spaces turned into dashes, so the checksum
+      # file lists the names as they appear on the release page.
+      - name: Write SHA-256 checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          : > release/SHA256SUMS.txt
+          shopt -s nullglob
+          files=(release/*.exe)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No .exe files in release/" >&2
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            name="$(basename "$f")"
+            name="${name// /-}"
+            if ! grep -qxF "$name" <<< "$ASSETS"; then
+              echo "$name is not on the $TAG release" >&2
+              exit 1
+            fi
+            echo "$(sha256sum "$f" | cut -d' ' -f1)  $name" >> release/SHA256SUMS.txt
+          done
+          cat release/SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-checksums: release/SHA256SUMS.txt
+
+      - name: Upload checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          gh release upload "$TAG" release/SHA256SUMS.txt --clobber
 
       - name: Publish release
         shell: bash
