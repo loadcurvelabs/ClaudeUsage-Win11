@@ -34,7 +34,7 @@ win:
   # Azure Artifact Signing is switched on by electron/run-desktop.mjs when the
   # AZURE_SIGNING_* variables are set (see README "Code Signing").
 nsis:
-  artifactName: "${productName}-Setup-${version}.${ext}"
+  artifactName: "Usage-Widget-for-Claude-Setup-${version}.${ext}"
   oneClick: true
   perMachine: false
   allowToChangeInstallationDirectory: false
@@ -45,4 +45,4 @@ nsis:
   # its "More info" link points at the publisher's website.
   uninstallUrlInfoAbout: https://loadcurvelabs.com
 portable:
-  artifactName: "${productName}-Portable-${version}.${ext}"
+  artifactName: "Usage-Widget-for-Claude-Portable-${version}.${ext}"
