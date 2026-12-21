@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('claudeWidgetDesktop', {
   openLicenses() {
     ipcRenderer.send('claude-widget:open-licenses');
   },
+  openWebsite() {
+    ipcRenderer.send('claude-widget:open-website');
+  },
   showNotification(payload) {
     ipcRenderer.send('claude-widget:show-notification', payload);
   },

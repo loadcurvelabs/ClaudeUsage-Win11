@@ -48,6 +48,7 @@ import {
   UsageSession,
 } from '../types/claude';
 import { ClaudeMark } from './ClaudeMark';
+import { PublisherCredit } from './PublisherLink';
 import { ExtraLimitRows } from './UsageExtras';
 import { UsageHistoryChart } from './UsageHistoryChart';
 import { ALERT_THRESHOLD_CHOICES } from '../lib/alerts';
@@ -280,7 +281,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
 
   return (
     <section
-      aria-label="Claude Usage Logger desktop window"
+      aria-label="Usage Logger desktop window"
       style={{
         borderRadius: standalone || isMaximized ? 0 : 'var(--cw-radius-window)',
         boxShadow: standalone ? 'none' : 'var(--cw-shadow-elevated)',
@@ -304,7 +305,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
             className="truncate text-[13px] font-medium text-[var(--cw-text)]"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            Claude Usage Logger
+            Usage Logger
           </span>
           <span className="hidden sm:inline text-[12px] text-[var(--cw-text-faint)] whitespace-nowrap">
             · {plan.name}
@@ -1022,24 +1023,26 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
               </span>{' '}
               Zero analytics, telemetry, or third-party servers. All logs, settings, and Claude sign-in sessions stay exclusively on your Windows PC and communicate directly with Anthropic only when you authorize sync. The installed app also checks GitHub Releases for updates, which you can turn off from the tray menu.
             </p>
-            <p className="text-[11px] text-[var(--cw-text-faint)] leading-relaxed">
-              Independent project by Loadcurve Labs, not affiliated with or endorsed by Anthropic. Claude is a
-              trademark of Anthropic, PBC.{' '}
-              <a
-                href="third-party-licenses.txt"
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => {
-                  if (window.claudeWidgetDesktop?.openLicenses) {
-                    event.preventDefault();
-                    window.claudeWidgetDesktop.openLicenses();
-                  }
-                }}
-                className="underline decoration-dotted underline-offset-2 hover:text-[var(--cw-text)]"
-              >
-                Open-source licences
-              </a>
-            </p>
+            <div className="text-[11px] text-[var(--cw-text-faint)] leading-relaxed">
+              <PublisherCredit>
+                An independent project, not affiliated with or endorsed by Anthropic. Claude is a trademark of
+                Anthropic, PBC.{' '}
+                <a
+                  href="third-party-licenses.txt"
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(event) => {
+                    if (window.claudeWidgetDesktop?.openLicenses) {
+                      event.preventDefault();
+                      window.claudeWidgetDesktop.openLicenses();
+                    }
+                  }}
+                  className="underline decoration-dotted underline-offset-2 hover:text-[var(--cw-text)]"
+                >
+                  Open-source licences
+                </a>
+              </PublisherCredit>
+            </div>
           </div>
         </aside>
 

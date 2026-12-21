@@ -8,11 +8,13 @@ const {
   nativeImage,
   screen,
   session,
+  shell,
 } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const PUBLISHER_WEBSITE_URL = 'https://loadcurvelabs.com';
 const CLAUDE_AUTH_PARTITION = 'persist:claude-account';
 const CLAUDE_CODE_USER_AGENT = 'claude-code/2.1.0';
 let authWindow = null;
@@ -667,7 +669,7 @@ function openLoggerWindow() {
     frame: false,
     transparent: false,
     backgroundColor: '#0e1015',
-    title: 'Claude Usage Logger',
+    title: 'Usage Logger',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -922,7 +924,7 @@ function buildAppMenu() {
       },
     },
     {
-      label: 'Quit Claude Usage Widget',
+      label: 'Quit Usage Widget for Claude',
       click: () => {
         stopKeepOnTopLoop();
         app.isQuiting = true;
@@ -939,7 +941,7 @@ function rebuildTrayMenu() {
 
 function createTray() {
   tray = new Tray(createDefaultTrayIcon());
-  tray.setToolTip('Claude Usage Widget — Click to open');
+  tray.setToolTip('Usage Widget for Claude — Click to open');
   tray.on('click', () => toggleFlyout());
   rebuildTrayMenu();
 }
@@ -1033,6 +1035,12 @@ ipcMain.on('claude-widget:open-logger', () => {
 
 ipcMain.on('claude-widget:open-licenses', () => {
   openLicensesWindow();
+});
+
+// Opens the publisher's website in the default browser. The URL is fixed here,
+// so the renderer can't ask the main process to open arbitrary links.
+ipcMain.on('claude-widget:open-website', () => {
+  shell.openExternal(PUBLISHER_WEBSITE_URL).catch(() => {});
 });
 
 ipcMain.on('claude-widget:show-notification', (_event, payload) => {

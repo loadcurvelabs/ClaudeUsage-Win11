@@ -68,7 +68,7 @@ async function main() {
   if (mode === 'build' || mode === 'release') {
     const version = syncDocsVersion();
     const publish = mode === 'release' ? 'always' : 'never';
-    console.log(`Building Claude Usage Widget v${version} (publish: ${publish})...`);
+    console.log(`Building Usage Widget for Claude v${version} (publish: ${publish})...`);
     await run('npx vite build', { ELECTRON_BUILD: 'true' });
     await run(`npx electron-builder --win --publish ${publish} ${azureSigningArgs()}`.trim());
     return;

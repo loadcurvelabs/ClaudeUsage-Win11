@@ -119,8 +119,8 @@ export const WindowsTaskbar: React.FC<WindowsTaskbarProps> = ({
           type="button"
           onClick={onToggleLogger}
           aria-pressed={isLoggerOpen}
-          aria-label="Claude Usage Logger"
-          title="Claude Usage Logger"
+          aria-label="Usage Logger"
+          title="Usage Logger"
           style={{
             borderRadius: 'var(--cw-radius-control)',
             color: isLoggerOpen ? 'var(--cw-accent-soft)' : 'var(--cw-accent)',
@@ -170,7 +170,7 @@ export const WindowsTaskbar: React.FC<WindowsTaskbarProps> = ({
         <button
           type="button"
           onClick={onToggleFlyout}
-          title="System tray · Toggle Claude Usage tile"
+          title="System tray · Toggle usage tile"
           style={{ borderRadius: 'var(--cw-radius-control)' }}
           className="hidden sm:flex h-10 items-center gap-2 px-2 text-[var(--cw-text-secondary)] transition-colors hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)]"
         >

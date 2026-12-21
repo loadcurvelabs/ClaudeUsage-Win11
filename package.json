@@ -1,7 +1,10 @@
 {
   "name": "claude-usage-win11-widget",
   "description": "Windows 11 taskbar tray widget and Fluent flyout tile for tracking Claude Pro, Max 5x, and Max 20x (Ultra) usage.",
-  "author": "Loadcurve Labs (Intelliwan Ltd)",
+  "author": {
+    "name": "Loadcurve Labs",
+    "url": "https://loadcurvelabs.com"
+  },
   "license": "MIT",
   "private": true,
   "version": "1.3.1",
