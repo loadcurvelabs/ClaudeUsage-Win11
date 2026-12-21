@@ -338,7 +338,8 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             <button
               type="button"
               onClick={toggleCompact}
-              title={compact ? 'Show full details' : 'Show compact view'}
+              title={compact ? 'Full view' : 'Mini view'}
+              aria-label={compact ? 'Switch to full view' : 'Switch to mini view'}
               aria-pressed={compact}
               style={{ borderRadius: 'var(--cw-radius-control)' }}
               className="flex h-8 w-8 items-center justify-center text-[var(--cw-text-muted)] transition-colors duration-150 hover:bg-[var(--cw-hover-bg)] hover:text-[var(--cw-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cw-accent)]"
