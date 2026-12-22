@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'"
+    />
+    <title>Sign in to Claude — Local Usage Sync</title>
+    <style>
+      body {
+        margin: 0;
+        height: 72px;
+        box-sizing: border-box;
+        padding: 0 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        overflow: hidden;
+        background: #1b1d24;
+        border-bottom: 1px solid #343843;
+        color: #f2f2f4;
+        font: 13px/1.4 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+        user-select: none;
+      }
+      p {
+        margin: 0;
+        color: #c3c6cf;
+      }
+      strong {
+        color: #f2f2f4;
+        font-weight: 600;
+      }
+      button {
+        flex: none;
+        padding: 9px 14px;
+        border: 0;
+        border-radius: 6px;
+        background: #d97757;
+        color: #1a100c;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #e08b68;
+      }
+      button:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      <strong>Signing in by email?</strong><br />
+      Copy the link in the email. Don't open it.
+    </p>
+    <button id="paste" type="button">Paste email sign-in link</button>
+  </body>
+</html>
