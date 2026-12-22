@@ -26,12 +26,14 @@ import {
   formatTokens,
   getPresetTokenProfile,
   MODEL_META,
+  MODEL_ORDER,
   PLAN_ORDER,
   PLANS,
   SURFACE_META,
   THEME_ORDER,
   THEMES,
 } from '../data/plans';
+import { modelLabel } from '../lib/models';
 import { SyncIntervalMinutes } from '../hooks/useClaudeUsage';
 import {
   AlertSettings,
@@ -256,8 +258,10 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
       return;
     }
     setFormError(null);
+    const modelVersion = metrics.currentVersions[model];
     onLogSession({
       model,
+      modelVersion,
       surface,
       inputTokens: parsedInput,
       outputTokens: parsedOutput,
@@ -265,7 +269,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
       cacheWriteTokens: parsedCacheWrite,
       note:
         note.trim() ||
-        `${MODEL_META[model].shortLabel} session on ${SURFACE_META[surface].shortLabel}`,
+        `${modelLabel(model, modelVersion)} session on ${SURFACE_META[surface].shortLabel}`,
     });
     setNote('');
   };
@@ -277,7 +281,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
       if (!q) return true;
       return (
         s.note.toLowerCase().includes(q) ||
-        MODEL_META[s.model].label.toLowerCase().includes(q) ||
+        `claude ${modelLabel(s.model, s.modelVersion)}`.toLowerCase().includes(q) ||
         SURFACE_META[s.surface].label.toLowerCase().includes(q)
       );
     });
@@ -714,10 +718,11 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                   style={{ borderRadius: 'var(--cw-radius-control)' }}
                   className="mt-1 w-full border border-[var(--cw-border)] bg-[var(--cw-input-bg)] px-2.5 py-1.5 text-[12.5px] text-[var(--cw-text)] focus:border-[var(--cw-accent)] focus:outline-none"
                 >
-                  <option value="fable">Fable 5.2 (4x)</option>
-                  <option value="opus">Opus 5.5 (2x)</option>
-                  <option value="sonnet">Sonnet 5.5 (1x)</option>
-                  <option value="haiku">Haiku 5.5 (0.15x)</option>
+                  {MODEL_ORDER.map((m) => (
+                    <option key={m} value={m}>
+                      {modelLabel(m, metrics.currentVersions[m])} ({MODEL_META[m].multiplier}x)
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -1335,7 +1340,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                             {s.note}
                           </div>
                           <div className="mt-0.5 text-[11px] text-[var(--cw-text-muted)]">
-                            {MODEL_META[s.model].shortLabel}
+                            {modelLabel(s.model, s.modelVersion)}
                             <span className="mx-1.5">·</span>
                             {SURFACE_META[s.surface].shortLabel}
                             <span className="mx-1.5">·</span>
