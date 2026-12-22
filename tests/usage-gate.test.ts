@@ -52,6 +52,41 @@ describe('createUsageFetchGate', () => {
     expect(await gate.get()).toMatchObject({ ok: false, reason: 'network-error', message: 'boom' });
   });
 
+  it('sends nothing while offline and lets the next call through once back online', async () => {
+    let online = false;
+    const fetchFn = vi.fn(async () => ({ ok: true }));
+    const onStart = vi.fn();
+    const gate = createUsageFetchGate(fetchFn, {
+      minIntervalMs: 60_000,
+      now: () => 5_000,
+      isOnline: () => online,
+      onStart,
+    });
+    expect(await gate.get()).toMatchObject({ ok: false, reason: 'network-error', offline: true });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(onStart).not.toHaveBeenCalled();
+
+    online = true;
+    expect(await gate.get()).toMatchObject({ ok: true });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the interval after a real request, even if the connection drops and returns', async () => {
+    let online = true;
+    const fetchFn = vi.fn(async () => ({ ok: false, reason: 'rate-limited' }));
+    const gate = createUsageFetchGate(fetchFn, {
+      minIntervalMs: 60_000,
+      now: () => 5_000,
+      isOnline: () => online,
+    });
+    await gate.get();
+    online = false;
+    await gate.get();
+    online = true;
+    expect(await gate.get()).toMatchObject({ reason: 'rate-limited', cached: true });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   it('reset() clears the cache', async () => {
     const fetchFn = vi.fn(async () => ({ ok: true }));
     const gate = createUsageFetchGate(fetchFn, { minIntervalMs: 60_000 });

@@ -17,6 +17,7 @@ const {
   normalizeUsageResponse,
   pickActiveOrg,
   parseRetryAfterSeconds,
+  readJsonSafely,
 } = core;
 
 const NOW = Date.parse('2026-12-18T12:00:00Z');
@@ -67,6 +68,24 @@ describe('parseClaudeCodeLogs', () => {
     );
     const total = sessions.reduce((sum: number, s: { inputTokens: number }) => sum + s.inputTokens, 0);
     expect(total).toBe(100);
+  });
+
+  it('counts turns without ids separately when file names share a prefix', () => {
+    const turn = (tokens: number) =>
+      line({
+        timestamp: new Date(NOW - HOUR).toISOString(),
+        message: { model: 'claude-opus-5-5', usage: { input_tokens: tokens, output_tokens: 1 } },
+      });
+    const dir = path.join('projects', '-home-me-app');
+    const sessions = parseClaudeCodeLogs(
+      [
+        { filePath: path.join(dir, 'agent-a1xxxx.jsonl'), content: turn(100), mtimeMs: NOW },
+        { filePath: path.join(dir, 'agent-a1yyyy.jsonl'), content: turn(200), mtimeMs: NOW },
+      ],
+      { nowMs: NOW }
+    );
+    const total = sessions.reduce((sum: number, s: { inputTokens: number }) => sum + s.inputTokens, 0);
+    expect(total).toBe(300);
   });
 
   it('buckets turns by model and hour, newest first', () => {
@@ -307,5 +326,20 @@ describe('pickActiveOrg', () => {
     expect(pickActiveOrg([])).toBeNull();
     expect(pickActiveOrg({})).toBeNull();
     expect(pickActiveOrg([{ name: 'x' }])).toBeNull();
+  });
+});
+
+describe('readJsonSafely', () => {
+  it('returns undefined for a body that is not JSON', async () => {
+    expect(await readJsonSafely(new Response('<html>'))).toBeUndefined();
+  });
+
+  it('rethrows a timeout while the body is still loading', async () => {
+    const stalled = new Response(
+      new ReadableStream({
+        start: (controller) => controller.error(new DOMException('Timed out', 'TimeoutError')),
+      })
+    );
+    await expect(readJsonSafely(stalled)).rejects.toMatchObject({ name: 'TimeoutError' });
   });
 });

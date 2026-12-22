@@ -139,7 +139,13 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
   const isElectron =
     typeof window !== 'undefined' && Boolean(window.claudeWidgetDesktop?.isElectron);
 
-  const [calDirty, setCalDirty] = useState(false);
+  // An input the user has edited keeps their text until they apply, reset or switch plan.
+  const [weeklyDirty, setWeeklyDirty] = useState(false);
+  const [fiveHourDirty, setFiveHourDirty] = useState(false);
+  const clearCalibrationEdits = () => {
+    setWeeklyDirty(false);
+    setFiveHourDirty(false);
+  };
   const [calWeeklyInput, setCalWeeklyInput] = useState<string>(() =>
     String(Math.round(calibration?.weeklyPercent ?? metrics.weeklyPercent))
   );
@@ -149,28 +155,24 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
       : ''
   );
 
-  // Reset dirty flag when switching plans or when calibration is explicitly updated/cleared
   useEffect(() => {
-    setCalDirty(false);
-  }, [activePlan, calibration]);
+    setWeeklyDirty(false);
+    setFiveHourDirty(false);
+  }, [activePlan]);
 
   useEffect(() => {
-    if (calDirty) return;
+    if (weeklyDirty) return;
     setCalWeeklyInput(String(Math.round(calibration?.weeklyPercent ?? metrics.weeklyPercent)));
-    if (metrics.plan.hasFiveHourGate && metrics.fiveHourPercent !== null) {
-      setCalFiveHourInput(
-        String(Math.round(calibration?.fiveHourPercent ?? metrics.fiveHourPercent))
-      );
-    } else {
-      setCalFiveHourInput('');
-    }
-  }, [
-    calDirty,
-    calibration,
-    metrics.fiveHourPercent,
-    metrics.plan.hasFiveHourGate,
-    metrics.weeklyPercent,
-  ]);
+  }, [weeklyDirty, calibration, metrics.weeklyPercent]);
+
+  useEffect(() => {
+    if (fiveHourDirty) return;
+    setCalFiveHourInput(
+      metrics.plan.hasFiveHourGate && metrics.fiveHourPercent !== null
+        ? String(Math.round(calibration?.fiveHourPercent ?? metrics.fiveHourPercent))
+        : ''
+    );
+  }, [fiveHourDirty, calibration, metrics.fiveHourPercent, metrics.plan.hasFiveHourGate]);
 
   const handleApplyCalibration = (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,7 +182,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
       !metrics.plan.hasFiveHourGate || calFiveHourInput.trim() === ''
         ? null
         : Number.parseFloat(calFiveHourInput);
-    setCalDirty(false);
+    clearCalibrationEdits();
     onSetCalibration(parsedWeekly, parsedFiveHour);
   };
 
@@ -548,7 +550,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                     step={1}
                     value={calFiveHourInput}
                     onChange={(e) => {
-                      setCalDirty(true);
+                      setFiveHourDirty(true);
                       setCalFiveHourInput(e.target.value);
                     }}
                     placeholder="e.g. 4"
@@ -569,7 +571,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                   step={1}
                   value={calWeeklyInput}
                   onChange={(e) => {
-                    setCalDirty(true);
+                    setWeeklyDirty(true);
                     setCalWeeklyInput(e.target.value);
                   }}
                   placeholder="e.g. 4"
@@ -595,7 +597,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setCalDirty(false);
+                    clearCalibrationEdits();
                     onClearCalibration();
                   }}
                   style={{ borderRadius: 'var(--cw-radius-control)' }}

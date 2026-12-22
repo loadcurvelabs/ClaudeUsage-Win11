@@ -6,6 +6,7 @@ const {
   Tray,
   ipcMain,
   nativeImage,
+  net,
   screen,
   session,
   shell,
@@ -33,7 +34,10 @@ const {
   parseRetryAfterSeconds,
   createUsageFetchGate,
   pickAccountFailure,
+  readJsonSafely,
 } = require('./usage-core.cjs');
+const { guardAuthContents } = require('./auth-guard.cjs');
+const { trayMenuChanged } = require('./tray-state.cjs');
 const { initAutoUpdater, buildUpdateMenuItems, stopAutoUpdater } = require('./updater.cjs');
 const { createFullscreenDetector } = require('./fullscreen.cjs');
 
@@ -57,14 +61,6 @@ function readLocalClaudeCodeLogs() {
     Date.now(),
     localLogFileCache
   );
-}
-
-async function readJsonSafely(response) {
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
 }
 
 function recordRateLimitBackoff(response) {
@@ -291,6 +287,7 @@ function setSyncIndicator(active) {
 
 const accountUsageGate = createUsageFetchGate(() => fetchAuthorizedAccountUsage(), {
   minIntervalMs: MIN_ACCOUNT_FETCH_INTERVAL_MS,
+  isOnline: () => net.isOnline(),
   onStart: () => setSyncIndicator(true),
   onEnd: () => setSyncIndicator(false),
 });
@@ -298,14 +295,6 @@ const accountUsageGate = createUsageFetchGate(() => fetchAuthorizedAccountUsage(
 function isClaudeCookieDomain(domain) {
   const d = String(domain || '').toLowerCase();
   return d === 'claude.ai' || d.endsWith('.claude.ai');
-}
-
-function isHttpsUrl(url) {
-  try {
-    return new URL(url).protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 function openClaudeConnectWindow() {
@@ -343,30 +332,7 @@ function openClaudeConnectWindow() {
       },
     });
 
-    // Allow HTTPS OAuth/SSO flows (e.g. Google/Apple sign-in) inside the same isolated
-    // sandboxed partition, and block non-HTTPS navigation or popups.
-    authWindow.webContents.on('will-navigate', (event, url) => {
-      if (!isHttpsUrl(url)) {
-        event.preventDefault();
-      }
-    });
-    authWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (!isHttpsUrl(url)) {
-        return { action: 'deny' };
-      }
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          autoHideMenuBar: true,
-          webPreferences: {
-            partition: CLAUDE_AUTH_PARTITION,
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
-        },
-      };
-    });
+    guardAuthContents(authWindow.webContents, CLAUDE_AUTH_PARTITION);
 
     const tryVerifyLogin = async () => {
       if (settled || checking) return;
@@ -422,7 +388,8 @@ function openClaudeConnectWindow() {
       authSession.cookies.removeListener('changed', cookieListener);
       authWindow = null;
       if (!settled) {
-        if (Date.now() < apiRateLimitUntilMs) {
+        // Without a session cookie nobody signed in, so fall through to 'cancelled' (no request is sent).
+        if (Date.now() < apiRateLimitUntilMs && (await hasClaudeWebSessionCookie())) {
           finish({
             ok: false,
             reason: 'rate-limited',
@@ -451,7 +418,6 @@ async function disconnectClaudeAccount() {
     await authSession.clearStorageData();
     apiRateLimitUntilMs = 0;
     accountUsageGate.reset();
-    broadcastCommand('account-disconnected');
     return { ok: true };
   } catch (err) {
     return {
@@ -1095,12 +1061,7 @@ ipcMain.on('claude-widget:update-tray', (_event, data) => {
   };
 
   const positionChanged = nextState.widgetPosition !== lastTrayState.widgetPosition;
-  const menuChanged =
-    positionChanged ||
-    nextState.percent !== lastTrayState.percent ||
-    nextState.windowLabel !== lastTrayState.windowLabel ||
-    nextState.planId !== lastTrayState.planId ||
-    nextState.planName !== lastTrayState.planName;
+  const menuChanged = trayMenuChanged(lastTrayState, nextState);
 
   lastTrayState = nextState;
 
