@@ -35,6 +35,15 @@ export function getCurrentVersions(sessions: UsageSession[]): Record<ClaudeModel
   return current;
 }
 
+/** The breakdown row with the largest share of usage, or null when there is none. */
+export function getMostUsedModel(rows: BreakdownRow[]): BreakdownRow | null {
+  let top: BreakdownRow | null = null;
+  for (const row of rows) {
+    if (row.sharePercent > (top?.sharePercent ?? 0)) top = row;
+  }
+  return top;
+}
+
 /**
  * One row per model version used, newest first within each family. Families
  * with no usage keep a single empty row showing the current version.
