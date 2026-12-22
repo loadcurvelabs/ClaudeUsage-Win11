@@ -214,6 +214,8 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 
 ### `v1.3.6` — 2026-12-22
 - **Paste email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a **Paste email sign-in link** button at the top: copy the link from the email, click the button, and the link opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links), the clipboard is read only when you click, and the link is never saved or logged.
+- **Opus 5.6 and Sonnet 5.6**: The quick-log buttons and Usage Logger form offer the latest models, or a newer version found in your Claude Code logs.
+- **Usage by model version**: **By Model** shows each version you used on its own row (for example Opus 5.6 and Opus 5.5), read from your Claude Code logs, instead of one fixed label per model. Shares under 1% show as `<1%`.
 
 ### `v1.3.5` — 2026-12-21
 - **Lower CPU & smoother background operation**: Split the 1-second countdown clock from derived metrics, pace regression, usage alerts, and chart path rendering (now updated on a 15-second cadence and paused while windows are hidden). Only the persistent taskbar widget pushes native tray updates, eliminating duplicate canvas renders, menu flicker, and cross-window storage write-backs.
