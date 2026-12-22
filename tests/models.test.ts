@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelBreakdown, compareVersions, getCurrentVersions, modelLabel } from '../src/lib/models';
+import { buildModelBreakdown, compareVersions, getCurrentVersions, getMostUsedModel, modelLabel } from '../src/lib/models';
 import type { ClaudeModel, UsageSession } from '../src/types/claude';
 
 function session(model: ClaudeModel, modelVersion: string | null | undefined, inputTokens = 100): UsageSession {
@@ -63,5 +63,21 @@ describe('buildModelBreakdown', () => {
       ['Opus', 50],
     ]);
     expect(rows.reduce((sum, r) => sum + r.sharePercent, 0)).toBeCloseTo(100);
+  });
+});
+
+describe('getMostUsedModel', () => {
+  it('picks the version with the largest share', () => {
+    const rows = breakdown([session('fable', '5.2', 40), session('opus', '5.5', 300), session('opus', '5.6', 100)]);
+    expect(getMostUsedModel(rows)?.label).toBe('Opus 5.5');
+  });
+
+  it('goes by usage weight, as By Model does, not raw tokens', () => {
+    const rows = breakdown([session('sonnet', '5.6', 150), session('fable', '5.2', 100)]);
+    expect(getMostUsedModel(rows)?.label).toBe('Fable 5.2');
+  });
+
+  it('returns null when nothing has been used', () => {
+    expect(getMostUsedModel(breakdown([]))).toBeNull();
   });
 });
