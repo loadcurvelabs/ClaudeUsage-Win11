@@ -5,8 +5,6 @@ const {
   Notification,
   Tray,
   WebContentsView,
-  clipboard,
-  dialog,
   ipcMain,
   nativeImage,
   net,
@@ -23,7 +21,7 @@ const PUBLISHER_WEBSITE_URL = 'https://loadcurvelabs.com';
 const CLAUDE_AUTH_PARTITION = 'persist:claude-account';
 const CLAUDE_CODE_USER_AGENT = 'claude-code/2.1.0';
 // Matches the body height in sign-in-bar.html.
-const SIGN_IN_BAR_HEIGHT = 72;
+const SIGN_IN_BAR_HEIGHT = 104;
 const NETWORK_TIMEOUT_MS = 15_000;
 let authWindow = null;
 let authView = null;
@@ -304,29 +302,6 @@ function isClaudeCookieDomain(domain) {
   return d === 'claude.ai' || d.endsWith('.claude.ai');
 }
 
-/**
- * Links in sign-in emails open in the default browser, which can't sign this app in.
- * The clipboard is read only when the button is clicked.
- */
-async function pasteSignInLink(win, contents) {
-  const copied = await clipboard.readText().catch(() => '');
-  if (win.isDestroyed()) return;
-  const result = await openSignInLink(contents, copied);
-  if (result === 'opened' || win.isDestroyed()) return;
-  await dialog.showMessageBox(win, {
-    type: 'info',
-    title: 'Paste email sign-in link',
-    message:
-      result === 'invalid'
-        ? "The copied text isn't a Claude sign-in link"
-        : "The sign-in link couldn't be opened",
-    detail:
-      result === 'invalid'
-        ? 'In the email from Claude, right-click the sign-in button or link and choose Copy link (or Copy hyperlink). Then click "Paste email sign-in link" again.'
-        : 'Check your internet connection, then click "Paste email sign-in link" again.',
-  });
-}
-
 function openClaudeConnectWindow() {
   return new Promise((resolve) => {
     if (authWindow && !authWindow.isDestroyed()) {
@@ -363,6 +338,10 @@ function openClaudeConnectWindow() {
     authWindow.removeMenu();
     authWindow.webContents.on('will-navigate', (event) => event.preventDefault());
     authWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // Electron has no right-click menu of its own, and people expect one for pasting.
+    authWindow.webContents.on('context-menu', (_e, params) => {
+      if (params.isEditable) Menu.buildFromTemplate([{ role: 'paste' }]).popup({ window: authWindow });
+    });
 
     // The window's own page is the bar at the top. Claude's page fills the rest in a separate
     // view and session, so it can't reach the bar.
@@ -1229,9 +1208,11 @@ ipcMain.handle('claude-widget:connect-claude-account', () => {
   return openClaudeConnectWindow();
 });
 
-ipcMain.on('claude-widget:paste-sign-in-link', (event) => {
-  if (!authWindow || !authView || event.sender !== authWindow.webContents) return;
-  void pasteSignInLink(authWindow, authView.webContents);
+// Links in sign-in emails open in the default browser, which can't sign this app in, so the bar
+// in the sign-in window takes a pasted one.
+ipcMain.handle('claude-widget:open-sign-in-link', (event, text) => {
+  if (!authWindow || !authView || event.sender !== authWindow.webContents) return 'failed';
+  return openSignInLink(authView.webContents, text);
 });
 
 ipcMain.handle('claude-widget:disconnect-claude-account', () => {

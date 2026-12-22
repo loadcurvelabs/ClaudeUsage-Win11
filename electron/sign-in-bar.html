@@ -10,31 +10,40 @@
     <style>
       body {
         margin: 0;
-        height: 72px;
+        height: 104px;
         box-sizing: border-box;
-        padding: 0 16px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
+        padding: 10px 16px 0;
         overflow: hidden;
         background: #1b1d24;
         border-bottom: 1px solid #343843;
         color: #f2f2f4;
         font: 13px/1.4 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-        user-select: none;
       }
-      p {
-        margin: 0;
-        color: #c3c6cf;
-      }
-      strong {
-        color: #f2f2f4;
+      label {
+        display: block;
         font-weight: 600;
+      }
+      form {
+        display: flex;
+        gap: 8px;
+        margin: 6px 0 4px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 7px 10px;
+        border: 1px solid #7d8290;
+        border-radius: 6px;
+        background: #0e1015;
+        color: #f2f2f4;
+        font: inherit;
+      }
+      input::placeholder {
+        color: #a9adb8;
       }
       button {
         flex: none;
-        padding: 9px 14px;
+        padding: 7px 16px;
         border: 0;
         border-radius: 6px;
         background: #d97757;
@@ -46,17 +55,30 @@
       button:hover {
         background: #e08b68;
       }
+      input:focus-visible,
       button:focus-visible {
         outline: 2px solid #ffffff;
-        outline-offset: 2px;
+        outline-offset: 1px;
+      }
+      #status {
+        margin: 0;
+        overflow: hidden;
+        color: #c3c6cf;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #status.error {
+        color: #ffb4a2;
       }
     </style>
   </head>
   <body>
-    <p>
-      <strong>Signing in by email?</strong><br />
-      Copy the link in the email. Don't open it.
-    </p>
-    <button id="paste" type="button">Paste email sign-in link</button>
+    <label for="link">Signing in by email? Paste the link from the email here</label>
+    <form id="form">
+      <input id="link" type="text" placeholder="Paste link" autocomplete="off" spellcheck="false" />
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="status" role="status">Copy the link in the email. Don't open it.</p>
   </body>
 </html>

@@ -140,7 +140,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 1. Launch **Usage Widget for Claude** on Windows 11.
 2. Click the taskbar widget (or system tray icon) to open the Fluent flyout tile.
 3. Click **Connect Claude** in the footer (or open the Account & Calibration icon in the header / right-click tray menu -> **Connect Claude Account...**).
-4. Sign into your `claude.ai` account in the local Electron sign-in window. If you sign in by email, don't open the link in the email: copy it, then click **Paste email sign-in link** at the top of the sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
+4. Sign into your `claude.ai` account in the local Electron sign-in window. If you sign in by email, don't open the link in the email: copy it, then paste it into the box at the top of the sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
 5. You can click **Disconnect** at any time to wipe the local Electron session storage.
 
 > **Privacy Note**: All authentication cookies, Claude Code OAuth tokens, and session logs remain strictly on your Windows PC. The app communicates directly only with `claude.ai` and `api.anthropic.com` when authorized.
@@ -213,7 +213,7 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ## Revision History
 
 ### `v1.3.6` — 2026-12-22
-- **Paste email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a **Paste email sign-in link** button at the top: copy the link from the email, click the button, and the link opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links), the clipboard is read only when you click, and the link is never saved or logged.
+- **Paste your email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a box at the top: copy the link from the email without opening it, paste it into the box, and it opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links), and the link is never saved or logged.
 - **Opus 5.6 and Sonnet 5.6**: The quick-log buttons and Usage Logger form offer the latest models, or a newer version found in your Claude Code logs.
 - **Usage by model version**: **By Model** shows each version you used on its own row (for example Opus 5.6 and Opus 5.5), read from your Claude Code logs, instead of one fixed label per model. Shares under 1% show as `<1%`.
 
