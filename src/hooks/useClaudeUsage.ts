@@ -55,6 +55,8 @@ const STORAGE_KEY = 'win11_claude_usage_widget_v2';
 // Written only by the sync leader window, so other windows never overwrite them.
 const HISTORY_STORAGE_KEY = 'win11_claude_usage_history_v1';
 const ALERT_LEDGER_STORAGE_KEY = 'win11_claude_usage_alert_ledger_v1';
+// End of the manual refresh cooldown, shared by every window.
+const REFRESH_COOLDOWN_STORAGE_KEY = 'win11_claude_usage_refresh_cooldown_v1';
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -204,6 +206,16 @@ function loadAlertLedger(): AlertLedger {
   }
 }
 
+function loadRefreshCooldown(): number {
+  try {
+    const until = Number(localStorage.getItem(REFRESH_COOLDOWN_STORAGE_KEY));
+    // A clock change must not leave the button locked for longer than one cooldown.
+    return until > 0 && until <= Date.now() + MANUAL_REFRESH_COOLDOWN_MS ? until : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** True while a live reading's reset time has not passed (and it is under 7 days old). */
 function isFreshLiveWindow(resetAt: number | null, fetchedAt: number, now: number): boolean {
   return now - fetchedAt < SEVEN_DAYS_MS && (resetAt === null || now < resetAt);
@@ -227,10 +239,12 @@ export function useClaudeUsage() {
   // True while the main process is fetching usage for any window.
   const [isRemoteSyncing, setIsRemoteSyncing] = useState(false);
   const [isConnectingAccount, setIsConnectingAccount] = useState(false);
-  const [refreshCooldownUntil, setRefreshCooldownUntil] = useState<number>(0);
+  const [refreshCooldownUntil, setRefreshCooldownUntil] = useState<number>(loadRefreshCooldown);
   const [refreshPulseKey, setRefreshPulseKey] = useState<number>(0);
-  // Skip writing back to localStorage on initial mount (if already stored) or after a storage event.
-  const skipNextPersistRef = useRef<boolean | null>(null);
+  // The exact state object that came from localStorage, which needs no write-back. Compared by
+  // identity, so a local change batched with a storage event is still saved.
+  const storedStateRef = useRef<PersistedState | null>(null);
+  const isFirstPersistRef = useRef(true);
 
   const triggerRefreshPulse = useCallback(() => {
     const current = Date.now();
@@ -238,6 +252,15 @@ export function useClaudeUsage() {
     if (needsFineClock) setFineNow(current);
     setRefreshPulseKey((k) => k + 1);
   }, [needsFineClock]);
+
+  const startRefreshCooldown = useCallback((until: number) => {
+    setRefreshCooldownUntil(until);
+    try {
+      localStorage.setItem(REFRESH_COOLDOWN_STORAGE_KEY, String(until));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setLastToast(message);
@@ -332,6 +355,8 @@ export function useClaudeUsage() {
           }
           return true;
         }
+        // Nothing was sent, so there is nothing to space out: allow a retry straight away.
+        if (res.offline && !silent) startRefreshCooldown(0);
         if (res.signedOut) {
           // No route has a working sign-in: drop the last reading so it is not shown as live.
           const wasLinked = liveAccountUsageRef.current !== null;
@@ -367,7 +392,7 @@ export function useClaudeUsage() {
       }
       return false;
     },
-    [applyAccountUsageResult, showToast, triggerRefreshPulse]
+    [applyAccountUsageResult, showToast, startRefreshCooldown, triggerRefreshPulse]
   );
 
   const connectClaudeAccount = useCallback(async () => {
@@ -487,19 +512,15 @@ export function useClaudeUsage() {
   }, [state.syncIntervalMinutes, syncAccountUsage, syncLocalLogs, triggerRefreshPulse]);
 
   useEffect(() => {
-    if (skipNextPersistRef.current === null) {
-      let alreadyStored = false;
+    if (isFirstPersistRef.current) {
+      isFirstPersistRef.current = false;
       try {
-        alreadyStored = localStorage.getItem(STORAGE_KEY) !== null;
+        if (localStorage.getItem(STORAGE_KEY) !== null) storedStateRef.current = state;
       } catch {
-        alreadyStored = false;
+        // Ignore storage read errors
       }
-      skipNextPersistRef.current = false;
-      if (alreadyStored) return;
-    } else if (skipNextPersistRef.current) {
-      skipNextPersistRef.current = false;
-      return;
     }
+    if (state === storedStateRef.current) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -514,10 +535,15 @@ export function useClaudeUsage() {
         setStoredHistory(loadHistory());
         return;
       }
+      if (e.key === REFRESH_COOLDOWN_STORAGE_KEY) {
+        setRefreshCooldownUntil(loadRefreshCooldown());
+        return;
+      }
       if (e.key !== STORAGE_KEY || !e.newValue) return;
-      skipNextPersistRef.current = true;
+      const loaded = loadInitialState();
+      storedStateRef.current = loaded;
       setCoarseNow(Date.now());
-      setState(loadInitialState());
+      setState(loaded);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -600,7 +626,7 @@ export function useClaudeUsage() {
     }
 
     setIsSyncing(true);
-    setRefreshCooldownUntil(current + MANUAL_REFRESH_COOLDOWN_MS);
+    startRefreshCooldown(current + MANUAL_REFRESH_COOLDOWN_MS);
     if (isRunningInElectron()) {
       // The main process keeps the spinner visible and coalesces requests across windows.
       void (async () => {
@@ -619,7 +645,7 @@ export function useClaudeUsage() {
       triggerRefreshPulse();
       showToast('Usage snapshot refreshed (60s cooldown active)');
     }, 850);
-  }, [isSyncing, refreshCooldownUntil, showToast, syncAccountUsage, syncLocalLogs, triggerRefreshPulse]);
+  }, [isSyncing, refreshCooldownUntil, showToast, startRefreshCooldown, syncAccountUsage, syncLocalLogs, triggerRefreshPulse]);
 
   const cooldownRemainingSec = Math.max(0, Math.ceil((refreshCooldownUntil - now) / 1000));
   const nextAutoSyncAt =

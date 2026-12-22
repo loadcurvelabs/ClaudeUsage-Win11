@@ -36,6 +36,8 @@ export interface ClaudeAccountUsageResult {
   fetchedAt?: number;
   /** True when the main process answered from its 60s cache without a request. */
   cached?: boolean;
+  /** True when the PC is offline, so nothing was sent. */
+  offline?: boolean;
   /** True when the request failed because no account route has a working sign-in. */
   signedOut?: boolean;
 }
@@ -52,7 +54,6 @@ export interface DesktopCommand {
     | 'manual-sync'
     | 'set-widget-position'
     | 'account-connected'
-    | 'account-disconnected'
     | 'open-about'
     | 'sync-state';
   payload?: unknown;

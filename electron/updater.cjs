@@ -21,7 +21,7 @@ let onChange = () => {};
 const state = {
   supported: false,
   enabled: true,
-  status: 'idle', // idle | checking | available | downloaded | up-to-date | error
+  status: 'idle', // idle | checking | found | available (downloading) | downloaded | up-to-date | error
   version: null,
 };
 
@@ -72,6 +72,13 @@ function createFileLogger() {
   };
 }
 
+/** With automatic updates off, nothing is downloaded or installed unless the user picks it. */
+function applyEnabled() {
+  if (!autoUpdater) return;
+  autoUpdater.autoDownload = state.enabled;
+  autoUpdater.autoInstallOnAppQuit = state.enabled;
+}
+
 function setStatus(status, version) {
   state.status = status;
   if (version !== undefined) state.version = version;
@@ -92,6 +99,15 @@ function checkNow(manual = false) {
   setStatus('checking');
   autoUpdater.checkForUpdates().catch((err) => {
     console.warn('[updater] check failed:', err && err.message ? err.message : err);
+    setStatus('error');
+  });
+}
+
+function downloadNow() {
+  if (!autoUpdater || state.status !== 'found') return;
+  setStatus('available');
+  autoUpdater.downloadUpdate().catch((err) => {
+    console.warn('[updater] download failed:', err && err.message ? err.message : err);
     setStatus('error');
   });
 }
@@ -120,11 +136,12 @@ function initAutoUpdater(changeCallback) {
 
   state.supported = true;
   state.enabled = loadEnabled();
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  applyEnabled();
   autoUpdater.logger = createFileLogger();
 
-  autoUpdater.on('update-available', (info) => setStatus('available', info && info.version));
+  autoUpdater.on('update-available', (info) =>
+    setStatus(autoUpdater.autoDownload ? 'available' : 'found', info && info.version)
+  );
   autoUpdater.on('update-not-available', () => setStatus('up-to-date'));
   autoUpdater.on('update-downloaded', (info) => setStatus('downloaded', info && info.version));
   autoUpdater.on('error', (err) => {
@@ -138,6 +155,7 @@ function initAutoUpdater(changeCallback) {
 function setAutoUpdateEnabled(enabled) {
   state.enabled = Boolean(enabled);
   saveEnabled(state.enabled);
+  applyEnabled();
   schedule();
   onChange();
 }
@@ -164,6 +182,11 @@ function buildUpdateMenuItems() {
     items.push({
       label: `Restart to Update${state.version ? ` (v${state.version})` : ''}`,
       click: quitAndInstall,
+    });
+  } else if (state.status === 'found') {
+    items.push({
+      label: `Download Update${state.version ? ` (v${state.version})` : ''}`,
+      click: downloadNow,
     });
   } else {
     const suffix =

@@ -55,7 +55,7 @@ function extractTurnsFromContent(filePath, content, mtimeMs, cutoffMs) {
     const timestamp = Number.isFinite(ts) ? ts : mtimeMs;
     if (cutoffMs !== null && timestamp < cutoffMs) continue;
 
-    const msgKey = msg.id || obj.requestId || `${sessionBase}-line-${fallbackIndex++}`;
+    const msgKey = msg.id || obj.requestId || `${filePath}-line-${fallbackIndex++}`;
     turns.push({
       msgKey,
       sessionBase,
@@ -622,11 +622,13 @@ function parseRetryAfterSeconds(headerValue, nowMs = Date.now()) {
  * Wraps the account-usage fetch so the whole app makes at most one request at a
  * time and at most one per `minIntervalMs`, no matter how many windows ask:
  *  - concurrent callers share the in-flight request;
- *  - callers inside the interval get the last result (marked `cached: true`).
+ *  - callers inside the interval get the last result (marked `cached: true`);
+ *  - while the PC is offline nothing is sent, so that does not start the interval.
  */
 function createUsageFetchGate(fetchFn, opts = {}) {
   const minIntervalMs = opts.minIntervalMs ?? 60_000;
   const now = opts.now ?? Date.now;
+  const isOnline = opts.isOnline ?? (() => true);
   const onStart = opts.onStart ?? (() => {});
   const onEnd = opts.onEnd ?? (() => {});
   let inFlight = null;
@@ -636,6 +638,9 @@ function createUsageFetchGate(fetchFn, opts = {}) {
     if (inFlight) return inFlight;
     if (last && now() - last.at < minIntervalMs) {
       return Promise.resolve({ ...last.result, cached: true });
+    }
+    if (!isOnline()) {
+      return Promise.resolve({ ok: false, reason: 'network-error', offline: true });
     }
     inFlight = (async () => {
       onStart();
@@ -708,7 +713,18 @@ function pickAccountFailure(webResult, oauthResult) {
   return { ...other, ok: false, signedOut: false };
 }
 
+/** Parses a JSON body. Returns undefined for invalid JSON; timeouts and network errors are rethrown. */
+async function readJsonSafely(response) {
+  try {
+    return await response.json();
+  } catch (err) {
+    if (err && err.name === 'SyntaxError') return undefined;
+    throw err;
+  }
+}
+
 module.exports = {
+  readJsonSafely,
   SEVEN_DAYS_MS,
   mapModelName,
   parseClaudeCodeLogs,

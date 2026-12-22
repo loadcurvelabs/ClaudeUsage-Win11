@@ -66,7 +66,7 @@ gh attestation verify .\Usage-Widget-for-Claude-Setup-<version>.exe --repo loadc
 - **100% Local Execution & Storage**: All preferences, cached snapshots, and local `.claude` JSONL log reads run strictly on your own Windows 11 PC.
 - **No Third-Party Assets**: Fonts and images are bundled into the app, so nothing is loaded from Google Fonts or any CDN at runtime.
 - **Notifications & History**: Usage alerts are shown by Windows on your PC. Usage history readings are stored locally for 30 days and never uploaded.
-- **Update Checks**: The installed (NSIS) build checks this repository's GitHub Releases for new versions every 6 hours. No personal or usage data is sent. Turn it off from the tray menu (**Automatically Check for Updates**). The portable `.exe` never checks.
+- **Update Checks**: The installed (NSIS) build checks this repository's GitHub Releases for new versions every 6 hours. No personal or usage data is sent. Turn it off from the tray menu (**Automatically Check for Updates**); **Check for Updates** then only looks for a new version and lets you choose whether to download it. The portable `.exe` never checks.
 - **Direct Anthropic Communication Only**: If you choose to authorize your Claude account inside the desktop app, your login session is stored inside Electron's local persistent OS partition on your machine and communicates directly only with `claude.ai` and `api.anthropic.com`. You can clear this local session at any time by clicking **Disconnect**.
 
 ---
@@ -216,7 +216,8 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 - **Lower CPU & smoother background operation**: Split the 1-second countdown clock from derived metrics, pace regression, usage alerts, and chart path rendering (now updated on a 15-second cadence and paused while windows are hidden). Only the persistent taskbar widget pushes native tray updates, eliminating duplicate canvas renders, menu flicker, and cross-window storage write-backs.
 - **Async cached local log scanning**: Local `.claude` JSONL logs are now read asynchronously off the main thread with an mtime/size cache and deduplicated config paths, preventing UI stalls on large Claude Code histories.
 - **Electron hardening & reliability**: Enabled sandboxing and navigation/popup guards across all app windows, restricted Claude sign-in cookie matching and SSO popups, added 15-second network fetch timeouts, fixed the single-instance startup race, and wired successful sign-ins directly into the rate-limit gate.
-- **Auto-updater & calibration fixes**: Manual **Check for Updates** now works even when automatic background checks are turned off, update timers and quit cleanup are properly torn down on exit, manual calibration inputs in the Usage Logger no longer reset mid-edit, and plan auto-detection uses strict token boundaries.
+- **Auto-updater & calibration fixes**: Manual **Check for Updates** now works even when automatic background checks are turned off, and then asks before downloading anything; update timers and quit cleanup are properly torn down on exit, manual calibration inputs in the Usage Logger no longer reset mid-edit, and plan auto-detection uses strict token boundaries.
+- **Refresh countdown**: The 60-second refresh countdown is shared by the tray menu, flyout and Usage Logger. If your PC is offline, nothing is sent and you can retry straight away.
 
 ### `v1.3.4` — 2026-12-21
 - **Flyout fits without scrolling**: The flyout window now sizes itself to its content instead of a fixed height, so the quick-log buttons and footer are always visible. It grows when per-model limits or Extra Usage rows appear, stays anchored above the taskbar, and only scrolls if the screen is too short.
