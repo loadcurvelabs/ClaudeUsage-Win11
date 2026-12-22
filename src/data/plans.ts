@@ -89,14 +89,15 @@ export const PLAN_ORDER: PlanId[] = ['pro', 'max_5x', 'max_20x'];
 
 export const MODEL_ORDER: ClaudeModel[] = ['fable', 'opus', 'sonnet', 'haiku'];
 
+/** `version` is the latest release of each family known to this build. */
 export const MODEL_META: Record<
   ClaudeModel,
-  { label: string; shortLabel: string; multiplier: number }
+  { name: string; version: string; multiplier: number }
 > = {
-  fable: { label: 'Claude Fable 5.2', shortLabel: 'Fable 5.2', multiplier: 4.0 },
-  opus: { label: 'Claude Opus 5.5', shortLabel: 'Opus 5.5', multiplier: 2.0 },
-  sonnet: { label: 'Claude Sonnet 5.5', shortLabel: 'Sonnet 5.5', multiplier: 1.0 },
-  haiku: { label: 'Claude Haiku 5.5', shortLabel: 'Haiku 5.5', multiplier: 0.15 },
+  fable: { name: 'Fable', version: '5.2', multiplier: 4.0 },
+  opus: { name: 'Opus', version: '5.6', multiplier: 2.0 },
+  sonnet: { name: 'Sonnet', version: '5.6', multiplier: 1.0 },
+  haiku: { name: 'Haiku', version: '5.5', multiplier: 0.15 },
 };
 
 export const SURFACE_META: Record<ClaudeSurface, { label: string; shortLabel: string }> = {
@@ -302,6 +303,7 @@ export function buildScenarioSessions(scenario: ScenarioId, planId: PlanId): Usa
     id,
     timestamp: now - offsetMs,
     model,
+    modelVersion: MODEL_META[model].version,
     surface,
     inputTokens: Math.round(input * planScale),
     outputTokens: Math.round(output * planScale),
@@ -346,7 +348,7 @@ export function buildScenarioSessions(scenario: ScenarioId, planId: PlanId): Usa
     ];
   }
 
-  // Default balanced realistic developer workload featuring latest 5.5 & 5.2 models
+  // Default balanced realistic developer workload
   return [
     s('bal-1', 0.45 * H, 'opus', 'code', 17_500, 9_800, 420_000, 34_000, 'Claude Code widget layout & hooks'),
     s('bal-2', 1.9 * H, 'sonnet', 'desktop', 16_200, 8_400, 210_000, 21_000, 'Prompt cache weighting design'),

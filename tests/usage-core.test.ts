@@ -6,6 +6,7 @@ import core from '../electron/usage-core.cjs';
 
 const {
   mapModelName,
+  parseModelVersion,
   parseClaudeCodeLogs,
   dedupeResolvedPaths,
   readClaudeCodeLogsFromRoots,
@@ -33,11 +34,33 @@ function assistantTurn(id: string, ts: number, usage: Record<string, number>, mo
 
 describe('mapModelName', () => {
   it('maps model ids to families', () => {
+    expect(mapModelName('claude-opus-5-6')).toBe('opus');
     expect(mapModelName('claude-opus-5-5')).toBe('opus');
+    expect(mapModelName('claude-sonnet-5-6')).toBe('sonnet');
     expect(mapModelName('claude-haiku-5-5')).toBe('haiku');
     expect(mapModelName('claude-fable-5-2')).toBe('fable');
     expect(mapModelName('claude-sonnet-5-5')).toBe('sonnet');
     expect(mapModelName(undefined)).toBe('sonnet');
+  });
+});
+
+describe('parseModelVersion', () => {
+  it.each([
+    ['claude-opus-5-6', '5.6'],
+    ['claude-opus-5-6[1m]', '5.6'],
+    ['claude-sonnet-5-6', '5.6'],
+    ['claude-fable-5', '5'],
+    ['claude-opus-6-12', '6.12'],
+    ['claude-haiku-4-5-20251001', '4.5'],
+    ['claude-opus-4-20250514', '4'],
+    ['claude-opus-4-5@20251101', '4.5'],
+    ['us.anthropic.claude-opus-4-1-20250805-v1:0', '4.1'],
+    ['claude-3-5-sonnet-20241022', '3.5'],
+    ['opus', null],
+    ['<synthetic>', null],
+    [undefined, null],
+  ])('reads %s as %s', (id, version) => {
+    expect(parseModelVersion(id)).toBe(version);
   });
 });
 
@@ -100,6 +123,19 @@ describe('parseClaudeCodeLogs', () => {
     expect(sessions[0].timestamp).toBeGreaterThanOrEqual(sessions[1].timestamp);
     const older = sessions.find((s: { inputTokens: number }) => s.inputTokens === 3);
     expect(older?.note).toContain('(2 turns)');
+  });
+
+  it('keeps versions of the same model apart within one session and hour', () => {
+    const content = [
+      assistantTurn('a', NOW - HOUR, { input_tokens: 1, output_tokens: 1 }, 'claude-opus-5-5'),
+      assistantTurn('b', NOW - HOUR, { input_tokens: 2, output_tokens: 1 }, 'claude-opus-5-6'),
+    ].join('\n');
+    const sessions = parseClaudeCodeLogs([{ filePath, content, mtimeMs: NOW }], { nowMs: NOW });
+    const byVersion = Object.fromEntries(
+      sessions.map((s: { modelVersion: string; inputTokens: number }) => [s.modelVersion, s.inputTokens])
+    );
+    expect(byVersion).toEqual({ '5.5': 1, '5.6': 2 });
+    expect(new Set(sessions.map((s: { id: string }) => s.id)).size).toBe(2);
   });
 
   it('skips old turns, malformed lines and zero-usage records', () => {

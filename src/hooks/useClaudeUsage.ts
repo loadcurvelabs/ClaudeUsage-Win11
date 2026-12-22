@@ -4,8 +4,6 @@ import {
   formatResetMoment,
   getPresetTokenProfile,
   getStatusFromPercent,
-  MODEL_META,
-  MODEL_ORDER,
   PLANS,
   SURFACE_META,
   THEMES,
@@ -34,6 +32,7 @@ import {
 } from '../types/claude';
 import type { ClaudeAccountUsageResult } from '../types/desktop';
 import { aggregateTokenTelemetry, computeNextWeeklyReset } from '../lib/usageMath';
+import { buildModelBreakdown, getCurrentVersions, modelLabel } from '../lib/models';
 import { getAccountSyncStatus } from '../lib/accountStatus';
 import {
   appendHistoryPoint,
@@ -666,7 +665,7 @@ export function useClaudeUsage() {
         dataSource: prev.dataSource === 'sample' ? 'manual' : prev.dataSource,
       }));
       triggerRefreshPulse();
-      showToast(`Logged ${MODEL_META[entry.model].shortLabel} session`);
+      showToast(`Logged ${modelLabel(entry.model, entry.modelVersion)} session`);
     },
     [showToast, triggerRefreshPulse]
   );
@@ -676,13 +675,16 @@ export function useClaudeUsage() {
       const planScale =
         state.activePlan === 'pro' ? 1 : state.activePlan === 'max_5x' ? 4.2 : 12;
       const base = getPresetTokenProfile(model, surface, intensity);
+      const modelVersion = getCurrentVersions(state.sessions)[model];
+      const label = modelLabel(model, modelVersion);
       const note =
         surface === 'code'
-          ? `Quick Claude Code turn (${MODEL_META[model].shortLabel})`
-          : `Quick ${MODEL_META[model].shortLabel} turn on ${SURFACE_META[surface].shortLabel}`;
+          ? `Quick Claude Code turn (${label})`
+          : `Quick ${label} turn on ${SURFACE_META[surface].shortLabel}`;
 
       logSession({
         model,
+        modelVersion,
         surface,
         inputTokens: Math.round(base.inputTokens * planScale),
         outputTokens: Math.round(base.outputTokens * planScale),
@@ -691,7 +693,7 @@ export function useClaudeUsage() {
         note,
       });
     },
-    [logSession, state.activePlan]
+    [logSession, state.activePlan, state.sessions]
   );
 
   const deleteSession = useCallback(
@@ -895,19 +897,8 @@ export function useClaudeUsage() {
 
     // Breakdown by model (weekly pool)
     const totalWeeklyUnits = weeklyTokens.effectiveUnits;
-    const modelBreakdown: BreakdownRow[] = MODEL_ORDER.map((m) => {
-      const matching = weeklySessions.filter((s) => s.model === m);
-      const agg = aggregateTokenTelemetry(matching, plan.weeklyBudgetUnits);
-      return {
-        key: m,
-        label: MODEL_META[m].shortLabel,
-        sharePercent: totalWeeklyUnits > 0 ? (agg.effectiveUnits / totalWeeklyUnits) * 100 : 0,
-        effectiveUnits: agg.effectiveUnits,
-        totalTokens: agg.totalTokens,
-        cacheReadTokens: agg.cacheReadTokens,
-        sessionsCount: matching.length,
-      };
-    });
+    const currentVersions = getCurrentVersions(state.sessions);
+    const modelBreakdown = buildModelBreakdown(weeklySessions, plan.weeklyBudgetUnits, currentVersions);
 
     // Breakdown by surface (weekly pool)
     const surfaceOrder: ClaudeSurface[] = ['code', 'desktop', 'web'];
@@ -1036,6 +1027,7 @@ export function useClaudeUsage() {
       fiveHourSessionCount: fiveHourSessions.length,
       weeklySessionCount: weeklySessions.length,
       modelBreakdown,
+      currentVersions,
       surfaceBreakdown,
       dailyHistory,
       fiveHourPace,

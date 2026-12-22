@@ -29,6 +29,7 @@ import {
   THEME_ORDER,
   THEMES,
 } from '../data/plans';
+import { modelLabel } from '../lib/models';
 import { SyncIntervalMinutes } from '../hooks/useClaudeUsage';
 import {
   ClaudeModel,
@@ -1194,7 +1195,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                         {formatTokens(row.totalTokens)} tok
                       </span>
                       <span className="w-9 text-right text-[12px] text-[var(--cw-text)]">
-                        {Math.round(row.sharePercent)}%
+                        {formatPercent(row.sharePercent)}
                       </span>
                     </div>
                   </div>
@@ -1230,7 +1231,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
             <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-            Sonnet 5.5
+            {modelLabel('sonnet', metrics.currentVersions.sonnet)}
           </button>
           <button
             type="button"
@@ -1239,7 +1240,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
             <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-            Opus 5.5
+            {modelLabel('opus', metrics.currentVersions.opus)}
           </button>
           <button
             type="button"
@@ -1248,7 +1249,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
             <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-            Fable 5.2
+            {modelLabel('fable', metrics.currentVersions.fable)}
           </button>
         </div>
         )}

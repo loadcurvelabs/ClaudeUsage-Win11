@@ -105,6 +105,8 @@ export interface UsageSession {
   id: string;
   timestamp: number;
   model: ClaudeModel;
+  /** e.g. "5.6"; missing or null when the source did not say. */
+  modelVersion?: string | null;
   surface: ClaudeSurface;
   inputTokens: number;
   outputTokens: number;
@@ -168,6 +170,8 @@ export interface DerivedUsageMetrics {
   fiveHourSessionCount: number;
   weeklySessionCount: number;
   modelBreakdown: BreakdownRow[];
+  /** Version offered for new entries in each model family. */
+  currentVersions: Record<ClaudeModel, string>;
   surfaceBreakdown: BreakdownRow[];
   dailyHistory: DailyActivityPoint[];
   fiveHourPace: PaceForecast | null;
