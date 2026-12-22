@@ -76,7 +76,7 @@ function LimitRow({
   const level = getStatusFromPercent(percent ?? 0).level;
   return (
     <div className="flex items-center gap-2.5" title={title}>
-      <span className="w-[92px] shrink-0 truncate text-[11.5px] text-[var(--cw-text-secondary)]">
+      <span className="w-[134px] shrink-0 truncate text-[11.5px] text-[var(--cw-text-secondary)]">
         {label}
       </span>
       <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--cw-track-bg)]">
@@ -115,7 +115,7 @@ export function ExtraLimitRows({
       {modelLimits.map((limit) => (
         <LimitRow
           key={limit.key}
-          label={`${limit.label} weekly`}
+          label={`${limit.label} weekly limit`}
           percent={limit.percent}
           value={formatPercent(limit.percent ?? 0)}
           title={

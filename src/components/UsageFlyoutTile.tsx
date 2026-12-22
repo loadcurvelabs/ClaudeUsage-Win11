@@ -29,6 +29,7 @@ import {
   THEME_ORDER,
   THEMES,
 } from '../data/plans';
+import { getMostUsedModel, modelLabel } from '../lib/models';
 import { SyncIntervalMinutes } from '../hooks/useClaudeUsage';
 import {
   ClaudeModel,
@@ -173,6 +174,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
   const [tokenScope, setTokenScope] = useState<'5h' | 'daily' | 'weekly'>('5h');
   const [breakdownTab, setBreakdownTab] = useState<BreakdownTab>('model');
   const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
+  const mostUsedModel = getMostUsedModel(metrics.modelBreakdown);
   const [compact, setCompact] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(COMPACT_STORAGE_KEY) === '1';
@@ -556,6 +558,12 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                   </p>
                 </div>
               )}
+              {isConnectingAccount ? (
+                <p className="mt-2 text-[10.5px] leading-relaxed text-[var(--cw-text-secondary)]">
+                  Signing in by email? Copy the link in the email without opening it, then paste it into the
+                  box at the top of the sign-in window.
+                </p>
+              ) : null}
             </div>
 
             {/* Manual GUI % Fallback Calibration */}
@@ -890,6 +898,18 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             />
           </div>
         )}
+
+        {compact && mostUsedModel && (
+          <div
+            className="flex items-baseline justify-between gap-2 border-t border-[var(--cw-border-subtle)] pt-3 text-[11.5px]"
+            title="Largest share of the last 7 days of sessions, as in By Model (Claude Code logs and sessions you log yourself)"
+          >
+            <span className="text-[var(--cw-text-secondary)]">Most used, 7 days</span>
+            <span className="font-mono text-[var(--cw-text)] tabular-nums whitespace-nowrap">
+              {mostUsedModel.label} · {formatPercent(mostUsedModel.sharePercent)}
+            </span>
+          </div>
+        )}
       </div>
 
       {!compact && (
@@ -1194,7 +1214,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                         {formatTokens(row.totalTokens)} tok
                       </span>
                       <span className="w-9 text-right text-[12px] text-[var(--cw-text)]">
-                        {Math.round(row.sharePercent)}%
+                        {formatPercent(row.sharePercent)}
                       </span>
                     </div>
                   </div>
@@ -1230,7 +1250,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
             <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-            Sonnet 5.5
+            {modelLabel('sonnet', metrics.currentVersions.sonnet)}
           </button>
           <button
             type="button"
@@ -1239,7 +1259,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
             <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-            Opus 5.5
+            {modelLabel('opus', metrics.currentVersions.opus)}
           </button>
           <button
             type="button"
@@ -1248,7 +1268,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
             className="inline-flex items-center gap-1 bg-[var(--cw-hover-bg)] px-2 py-1 text-[11.5px] font-medium text-[var(--cw-text-secondary)] whitespace-nowrap transition-colors hover:bg-[var(--cw-hover-strong)] hover:text-[var(--cw-text)]"
           >
             <Plus className="h-3 w-3" style={{ color: 'var(--cw-accent-soft)' }} />
-            Fable 5.2
+            {modelLabel('fable', metrics.currentVersions.fable)}
           </button>
         </div>
         )}

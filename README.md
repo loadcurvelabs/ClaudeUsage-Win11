@@ -4,7 +4,7 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.5-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.6-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -86,8 +86,8 @@ gh attestation verify .\Usage-Widget-for-Claude-Setup-<version>.exe --repo loadc
 - **Pace & Time-to-Limit Forecast**: A marker on each usage bar shows where even use across the window would be right now, the status reads **Under pace**, **On pace** or **Over pace**, and the flyout shows either **Lasts to reset** or the estimated time you'll hit the limit at your current rate.
 - **Usage History**: The Usage Logger charts your weekly and 5-hour usage over the last `24h`, `7d` or `30d`. One reading is stored per sync, on your PC only, for 30 days.
 - **Every Limit Claude Reports**: Per-model weekly limits (for example Opus or Sonnet) and **Extra Usage** spend against your monthly cap appear in the flyout and Usage Logger when your account reports them. They come from the same usage request, so no extra calls are made.
-- **Token & Prompt-Cache Telemetry**: Tracks Input, Output, Total, Cache Read, Cache Write, and Cache Hit Rate (`%`) with estimated plan quota savings across **Claude Fable 5.2**, **Claude Opus 5.5**, **Claude Sonnet 5.5**, and **Claude Haiku 5.5**.
-- **Fits Without Scrolling & Mini View**: The flyout window sizes itself to its content, growing when per-model or Extra Usage rows appear, so there's no scrollbar unless the screen is too short. The arrows button in the flyout header switches to a mini view with just your limits, pace, resets and sync status. The choice is remembered.
+- **Token & Prompt-Cache Telemetry**: Tracks Input, Output, Total, Cache Read, Cache Write, and Cache Hit Rate (`%`) with estimated plan quota savings across Claude Fable, Opus, Sonnet and Haiku. **By Model** lists each version you used on its own row (for example **Opus 5.6** and **Opus 5.5**), read from your Claude Code logs.
+- **Fits Without Scrolling & Mini View**: The flyout window sizes itself to its content, growing when per-model or Extra Usage rows appear, so there's no scrollbar unless the screen is too short. The arrows button in the flyout header switches to a mini view with just your limits, pace, resets, most used model over the last 7 days and sync status. The choice is remembered.
 - **Claude Code Spinner & 4 Themes**: The taskbar widget, flyout and tray icon show Claude Code's working spinner (`· ✢ ✳ ✶ ✻ ✽`) while syncing, plus 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
 - **Local Timezone Native**: All reset timers, daily 7-day trend buckets, and session timestamps render in your Windows OS local timezone.
 
@@ -131,6 +131,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 | `npm run build` | Build the production web bundle into `dist/` |
 | `npm run lint` | Run strict TypeScript type-checking (`tsc --noEmit`) |
 | `npm test` | Run the Vitest unit tests (log parser, usage payload parser, reset timers, alerts, pace forecast, formatters) |
+| `npm run test:sign-in` | Run the app and sign in by email link, code and provider popup against a stand-in for `claude.ai` (needs `npm run build` first) |
 | `npm run clean` | Delete `dist/` and `release/` (works in PowerShell and bash) |
 
 ---
@@ -140,7 +141,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 1. Launch **Usage Widget for Claude** on Windows 11.
 2. Click the taskbar widget (or system tray icon) to open the Fluent flyout tile.
 3. Click **Connect Claude** in the footer (or open the Account & Calibration icon in the header / right-click tray menu -> **Connect Claude Account...**).
-4. Sign into your `claude.ai` account in the local Electron sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
+4. Sign into your `claude.ai` account in the local Electron sign-in window. If you sign in by email, don't open the link in the email: copy it, then paste it into the box at the top of the sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
 5. You can click **Disconnect** at any time to wipe the local Electron session storage.
 
 > **Privacy Note**: All authentication cookies, Claude Code OAuth tokens, and session logs remain strictly on your Windows PC. The app communicates directly only with `claude.ai` and `api.anthropic.com` when authorized.
@@ -211,6 +212,13 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.6` — 2026-12-22
+- **Paste your email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a box at the top: copy the link from the email without opening it, paste it into the box, and it opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links or email click tracking), and the link is never saved or logged. If you have already opened the link, type the code it shows into the sign-in window instead.
+- **Opus 5.6 and Sonnet 5.6**: The quick-log buttons and Usage Logger form offer the latest models, or a newer version found in your Claude Code logs.
+- **Usage by model version**: **By Model** shows each version you used on its own row (for example Opus 5.6 and Opus 5.5), read from your Claude Code logs, instead of one fixed label per model. Shares under 1% show as `<1%`.
+- **Clearer limit names**: Per-model limit rows now read, for example, **Fable weekly limit**.
+- **Most used model**: The mini view shows the model version you've used most over the last 7 days, using the same figures as **By Model**.
 
 ### `v1.3.5` — 2026-12-21
 - **Lower CPU & smoother background operation**: Split the 1-second countdown clock from derived metrics, pace regression, usage alerts, and chart path rendering (now updated on a 15-second cadence and paused while windows are hidden). Only the persistent taskbar widget pushes native tray updates, eliminating duplicate canvas renders, menu flicker, and cross-window storage write-backs.

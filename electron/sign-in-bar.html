@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'"
+    />
+    <title>Sign in to Claude — Local Usage Sync</title>
+    <style>
+      body {
+        margin: 0;
+        height: 122px;
+        box-sizing: border-box;
+        padding: 10px 16px 0;
+        overflow: hidden;
+        background: #1b1d24;
+        border-bottom: 1px solid #343843;
+        color: #f2f2f4;
+        font: 13px/1.4 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+      }
+      form {
+        display: flex;
+        gap: 8px;
+        margin: 6px 0 4px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 7px 10px;
+        border: 1px solid #7d8290;
+        border-radius: 6px;
+        background: #0e1015;
+        color: #f2f2f4;
+        font: inherit;
+      }
+      input::placeholder {
+        color: #a9adb8;
+      }
+      button {
+        flex: none;
+        padding: 7px 16px;
+        border: 0;
+        border-radius: 6px;
+        background: #d97757;
+        color: #1a100c;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #e08b68;
+      }
+      input:focus-visible,
+      button:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 1px;
+      }
+      #status {
+        margin: 0;
+        color: #c3c6cf;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      #status.error {
+        color: #ffb4a2;
+      }
+    </style>
+  </head>
+  <body>
+    <label for="link">Signing in by email? Paste the link from the email here</label>
+    <form id="form">
+      <input id="link" type="text" placeholder="Paste link" autocomplete="off" spellcheck="false" />
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="status" role="status">Copy the link in the email without opening it. Already opened it? Enter the code in the page below.</p>
+  </body>
+</html>

@@ -19,6 +19,21 @@ function mapModelName(raw) {
   return 'sonnet';
 }
 
+const FAMILY_THEN_VERSION = /(?:fable|mythos|opus|sonnet|haiku)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/;
+const VERSION_THEN_FAMILY = /claude-(\d{1,2})(?:-(\d{1,2}))?-(?:opus|sonnet|haiku)/;
+
+/**
+ * Reads the version out of a model id: `claude-opus-5-6` -> "5.6",
+ * `claude-opus-4-20250514` -> "4", `claude-3-5-sonnet-20241022` -> "3.5".
+ * Returns null when the id carries no version.
+ */
+function parseModelVersion(raw) {
+  const s = String(raw || '').toLowerCase();
+  const match = s.match(FAMILY_THEN_VERSION) || s.match(VERSION_THEN_FAMILY);
+  if (!match) return null;
+  return match[2] === undefined ? match[1] : `${match[1]}.${match[2]}`;
+}
+
 function toTokenCount(val) {
   const n = Number(val);
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -62,6 +77,7 @@ function extractTurnsFromContent(filePath, content, mtimeMs, cutoffMs) {
       projectFolder,
       timestamp,
       model: mapModelName(msg.model || obj.model),
+      modelVersion: parseModelVersion(msg.model || obj.model),
       inputTokens,
       outputTokens,
       cacheReadTokens,
@@ -86,16 +102,18 @@ function buildSessionsFromTurns(turnLists, cutoffMs) {
     }
   }
 
-  // Bucket deduplicated turns by (session file + model + 1-hour window) so multi-day
+  // Bucket deduplicated turns by (session file + model version + 1-hour window) so multi-day
   // resumed sessions split accurately across Daily, 5-Hour, and 7-Day Trend windows.
   const buckets = new Map();
   for (const turn of globalTurns.values()) {
     const hourBucket = Math.floor(turn.timestamp / HOUR_MS);
-    const bucketKey = `${turn.sessionBase}::${turn.model}::${hourBucket}`;
+    const modelKey = turn.modelVersion ? `${turn.model}-${turn.modelVersion}` : turn.model;
+    const bucketKey = `${turn.sessionBase}::${modelKey}::${hourBucket}`;
     const prev = buckets.get(bucketKey) || {
-      id: `local-${turn.sessionBase}-${turn.model}-${hourBucket}`,
+      id: `local-${turn.sessionBase}-${modelKey}-${hourBucket}`,
       projectFolder: turn.projectFolder,
       model: turn.model,
+      modelVersion: turn.modelVersion,
       timestamp: turn.timestamp,
       inputTokens: 0,
       outputTokens: 0,
@@ -116,6 +134,7 @@ function buildSessionsFromTurns(turnLists, cutoffMs) {
     id: agg.id,
     timestamp: agg.timestamp,
     model: agg.model,
+    modelVersion: agg.modelVersion,
     surface: 'code',
     inputTokens: agg.inputTokens,
     outputTokens: agg.outputTokens,
@@ -727,6 +746,7 @@ module.exports = {
   readJsonSafely,
   SEVEN_DAYS_MS,
   mapModelName,
+  parseModelVersion,
   parseClaudeCodeLogs,
   dedupeResolvedPaths,
   readClaudeCodeLogsFromRoots,

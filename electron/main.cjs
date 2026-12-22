@@ -4,6 +4,7 @@ const {
   Menu,
   Notification,
   Tray,
+  WebContentsView,
   ipcMain,
   nativeImage,
   net,
@@ -19,8 +20,11 @@ const { pathToFileURL } = require('url');
 const PUBLISHER_WEBSITE_URL = 'https://loadcurvelabs.com';
 const CLAUDE_AUTH_PARTITION = 'persist:claude-account';
 const CLAUDE_CODE_USER_AGENT = 'claude-code/2.1.0';
+// Matches the body height in sign-in-bar.html.
+const SIGN_IN_BAR_HEIGHT = 122;
 const NETWORK_TIMEOUT_MS = 15_000;
 let authWindow = null;
+let authView = null;
 let apiRateLimitUntilMs = 0;
 const localLogFileCache = new Map();
 
@@ -37,6 +41,7 @@ const {
   readJsonSafely,
 } = require('./usage-core.cjs');
 const { guardAuthContents } = require('./auth-guard.cjs');
+const { mayBeSignedIn, openSignInLink } = require('./sign-in-link.cjs');
 const { trayMenuChanged } = require('./tray-state.cjs');
 const { initAutoUpdater, buildUpdateMenuItems, stopAutoUpdater } = require('./updater.cjs');
 const { createFullscreenDetector } = require('./fullscreen.cjs');
@@ -322,8 +327,25 @@ function openClaudeConnectWindow() {
       minWidth: 420,
       minHeight: 580,
       title: 'Sign in to Claude — Local Usage Sync',
-      autoHideMenuBar: true,
       backgroundColor: '#121318',
+      webPreferences: {
+        preload: path.join(__dirname, 'sign-in-bar-preload.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    authWindow.removeMenu();
+    authWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+    authWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // Electron has no right-click menu of its own, and people expect one for pasting.
+    authWindow.webContents.on('context-menu', (_e, params) => {
+      if (params.isEditable) Menu.buildFromTemplate([{ role: 'paste' }]).popup({ window: authWindow });
+    });
+
+    // The window's own page is the bar at the top. Claude's page fills the rest in a separate
+    // view and session, so it can't reach the bar.
+    const view = new WebContentsView({
       webPreferences: {
         partition: CLAUDE_AUTH_PARTITION,
         contextIsolation: true,
@@ -331,8 +353,20 @@ function openClaudeConnectWindow() {
         sandbox: true,
       },
     });
-
-    guardAuthContents(authWindow.webContents, CLAUDE_AUTH_PARTITION);
+    authView = view;
+    authWindow.contentView.addChildView(view);
+    const layoutView = () => {
+      const { width, height } = authWindow.getContentBounds();
+      view.setBounds({
+        x: 0,
+        y: SIGN_IN_BAR_HEIGHT,
+        width,
+        height: Math.max(0, height - SIGN_IN_BAR_HEIGHT),
+      });
+    };
+    layoutView();
+    authWindow.on('resize', layoutView);
+    guardAuthContents(view.webContents, CLAUDE_AUTH_PARTITION);
 
     const tryVerifyLogin = async () => {
       if (settled || checking) return;
@@ -355,14 +389,14 @@ function openClaudeConnectWindow() {
       }
     };
 
-    authWindow.webContents.on('did-navigate', (_e, url) => {
-      if (url.startsWith('https://claude.ai/') && !url.includes('/login')) {
+    view.webContents.on('did-navigate', (_e, url) => {
+      if (mayBeSignedIn(url)) {
         void tryVerifyLogin();
       }
     });
 
-    authWindow.webContents.on('did-navigate-in-page', (_e, url) => {
-      if (url.startsWith('https://claude.ai/') && !url.includes('/login')) {
+    view.webContents.on('did-navigate-in-page', (_e, url) => {
+      if (mayBeSignedIn(url)) {
         void tryVerifyLogin();
       }
     });
@@ -387,6 +421,9 @@ function openClaudeConnectWindow() {
       }
       authSession.cookies.removeListener('changed', cookieListener);
       authWindow = null;
+      authView = null;
+      // Closing a window doesn't close the views in it.
+      if (!view.webContents.isDestroyed()) view.webContents.close();
       if (!settled) {
         // Without a session cookie nobody signed in, so fall through to 'cancelled' (no request is sent).
         if (Date.now() < apiRateLimitUntilMs && (await hasClaudeWebSessionCookie())) {
@@ -408,7 +445,9 @@ function openClaudeConnectWindow() {
       }
     });
 
-    authWindow.loadURL('https://claude.ai/login');
+    authWindow.loadFile(path.join(__dirname, 'sign-in-bar.html'));
+    view.webContents.loadURL('https://claude.ai/login');
+    view.webContents.focus();
   });
 }
 
@@ -1167,6 +1206,13 @@ ipcMain.handle('claude-widget:get-auth-status', async () => {
 
 ipcMain.handle('claude-widget:connect-claude-account', () => {
   return openClaudeConnectWindow();
+});
+
+// Links in sign-in emails open in the default browser, which can't sign this app in, so the bar
+// in the sign-in window takes a pasted one.
+ipcMain.handle('claude-widget:open-sign-in-link', (event, text) => {
+  if (!authWindow || !authView || event.sender !== authWindow.webContents) return 'failed';
+  return openSignInLink(authView.webContents, text);
 });
 
 ipcMain.handle('claude-widget:disconnect-claude-account', () => {

@@ -25,6 +25,10 @@ jobs:
       - run: npm test
       - run: npm run build
 
+      - name: Sign in through the real window (stubbed claude.ai)
+        run: npm run test:sign-in
+        timeout-minutes: 3
+
       - name: Package Windows installer (unsigned, not published)
         run: npm run desktop:build
         env:
