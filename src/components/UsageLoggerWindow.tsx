@@ -504,6 +504,13 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
                 </p>
               </div>
             )}
+            {isConnectingAccount ? (
+              <p className="mt-2 text-[11px] leading-relaxed text-[var(--cw-text-secondary)]">
+                Signing in by email? Copy the link in the email without opening it, then click{' '}
+                <strong className="font-semibold">Paste email sign-in link</strong> at the top of the
+                sign-in window.
+              </p>
+            ) : null}
           </div>
 
           {/* Calibrate to Claude GUI % & Local Logs Sync */}

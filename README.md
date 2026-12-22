@@ -4,7 +4,7 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.5-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.6-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -140,7 +140,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 1. Launch **Usage Widget for Claude** on Windows 11.
 2. Click the taskbar widget (or system tray icon) to open the Fluent flyout tile.
 3. Click **Connect Claude** in the footer (or open the Account & Calibration icon in the header / right-click tray menu -> **Connect Claude Account...**).
-4. Sign into your `claude.ai` account in the local Electron sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
+4. Sign into your `claude.ai` account in the local Electron sign-in window. If you sign in by email, don't open the link in the email: copy it, then click **Paste email sign-in link** at the top of the sign-in window. Once verified, the window closes automatically and your exact server percentages and reset timers sync immediately.
 5. You can click **Disconnect** at any time to wipe the local Electron session storage.
 
 > **Privacy Note**: All authentication cookies, Claude Code OAuth tokens, and session logs remain strictly on your Windows PC. The app communicates directly only with `claude.ai` and `api.anthropic.com` when authorized.
@@ -211,6 +211,9 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.6` — 2026-12-22
+- **Paste email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a **Paste email sign-in link** button at the top: copy the link from the email, click the button, and the link opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links), the clipboard is read only when you click, and the link is never saved or logged.
 
 ### `v1.3.5` — 2026-12-21
 - **Lower CPU & smoother background operation**: Split the 1-second countdown clock from derived metrics, pace regression, usage alerts, and chart path rendering (now updated on a 15-second cadence and paused while windows are hidden). Only the persistent taskbar widget pushes native tray updates, eliminating duplicate canvas renders, menu flicker, and cross-window storage write-backs.

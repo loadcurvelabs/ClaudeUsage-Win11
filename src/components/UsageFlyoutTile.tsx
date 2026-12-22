@@ -556,6 +556,13 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                   </p>
                 </div>
               )}
+              {isConnectingAccount ? (
+                <p className="mt-2 text-[10.5px] leading-relaxed text-[var(--cw-text-secondary)]">
+                  Signing in by email? Copy the link in the email without opening it, then click{' '}
+                  <strong className="font-semibold">Paste email sign-in link</strong> at the top of the
+                  sign-in window.
+                </p>
+              ) : null}
             </div>
 
             {/* Manual GUI % Fallback Calibration */}

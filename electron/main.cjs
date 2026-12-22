@@ -4,6 +4,8 @@ const {
   Menu,
   Notification,
   Tray,
+  clipboard,
+  dialog,
   ipcMain,
   nativeImage,
   net,
@@ -37,6 +39,7 @@ const {
   readJsonSafely,
 } = require('./usage-core.cjs');
 const { guardAuthContents } = require('./auth-guard.cjs');
+const { mayBeSignedIn, openSignInLink } = require('./sign-in-link.cjs');
 const { trayMenuChanged } = require('./tray-state.cjs');
 const { initAutoUpdater, buildUpdateMenuItems, stopAutoUpdater } = require('./updater.cjs');
 const { createFullscreenDetector } = require('./fullscreen.cjs');
@@ -297,6 +300,30 @@ function isClaudeCookieDomain(domain) {
   return d === 'claude.ai' || d.endsWith('.claude.ai');
 }
 
+/**
+ * Links in sign-in emails open in the default browser, which can't sign this app in.
+ * The clipboard is read only when the menu item is clicked.
+ */
+async function pasteSignInLink(win) {
+  if (!win || win.isDestroyed()) return;
+  const copied = await clipboard.readText().catch(() => '');
+  if (win.isDestroyed()) return;
+  const result = await openSignInLink(win.webContents, copied);
+  if (result === 'opened' || win.isDestroyed()) return;
+  await dialog.showMessageBox(win, {
+    type: 'info',
+    title: 'Paste email sign-in link',
+    message:
+      result === 'invalid'
+        ? "The copied text isn't a Claude sign-in link"
+        : "The sign-in link couldn't be opened",
+    detail:
+      result === 'invalid'
+        ? 'In the email from Claude, right-click the sign-in button or link and choose Copy link (or Copy hyperlink). Then click "Paste email sign-in link" again.'
+        : 'Check your internet connection, then click "Paste email sign-in link" again.',
+  });
+}
+
 function openClaudeConnectWindow() {
   return new Promise((resolve) => {
     if (authWindow && !authWindow.isDestroyed()) {
@@ -322,7 +349,6 @@ function openClaudeConnectWindow() {
       minWidth: 420,
       minHeight: 580,
       title: 'Sign in to Claude — Local Usage Sync',
-      autoHideMenuBar: true,
       backgroundColor: '#121318',
       webPreferences: {
         partition: CLAUDE_AUTH_PARTITION,
@@ -332,6 +358,11 @@ function openClaudeConnectWindow() {
       },
     });
 
+    authWindow.setMenu(
+      Menu.buildFromTemplate([
+        { label: 'Paste email sign-in link', click: () => void pasteSignInLink(authWindow) },
+      ])
+    );
     guardAuthContents(authWindow.webContents, CLAUDE_AUTH_PARTITION);
 
     const tryVerifyLogin = async () => {
@@ -356,13 +387,13 @@ function openClaudeConnectWindow() {
     };
 
     authWindow.webContents.on('did-navigate', (_e, url) => {
-      if (url.startsWith('https://claude.ai/') && !url.includes('/login')) {
+      if (mayBeSignedIn(url)) {
         void tryVerifyLogin();
       }
     });
 
     authWindow.webContents.on('did-navigate-in-page', (_e, url) => {
-      if (url.startsWith('https://claude.ai/') && !url.includes('/login')) {
+      if (mayBeSignedIn(url)) {
         void tryVerifyLogin();
       }
     });
