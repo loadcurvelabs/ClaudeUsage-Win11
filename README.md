@@ -131,6 +131,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 | `npm run build` | Build the production web bundle into `dist/` |
 | `npm run lint` | Run strict TypeScript type-checking (`tsc --noEmit`) |
 | `npm test` | Run the Vitest unit tests (log parser, usage payload parser, reset timers, alerts, pace forecast, formatters) |
+| `npm run test:sign-in` | Run the app and sign in by email link, code and provider popup against a stand-in for `claude.ai` (needs `npm run build` first) |
 | `npm run clean` | Delete `dist/` and `release/` (works in PowerShell and bash) |
 
 ---

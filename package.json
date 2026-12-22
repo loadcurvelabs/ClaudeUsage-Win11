@@ -21,6 +21,7 @@
     "desktop:build": "node electron/run-desktop.mjs build",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:sign-in": "electron tests/electron/sign-in-window.cjs",
     "desktop:release": "node electron/run-desktop.mjs release"
   },
   "devDependencies": {

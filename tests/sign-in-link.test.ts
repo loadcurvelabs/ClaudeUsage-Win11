@@ -42,7 +42,7 @@ describe('parseSignInLink', () => {
 
   it('unwraps click-tracking links and applies the same checks', () => {
     const tracked = (target: string, host = 'click.mail.anthropic.com', marker = 'CL0') =>
-      `https://${host}/${marker}/${target.replace(/\//g, '%2F').replace('#', '%23')}/1/0100-0000/sig=412`;
+      `https://${host}/${marker}/${encodeURIComponent(target)}/1/0100-0000/sig=412`;
     expect(parseSignInLink(tracked(LINK))).toBe(LINK);
     expect(parseSignInLink(tracked(LINK, 'abc.r.us-east-1.awstrack.me', 'L0'))).toBe(LINK);
     expect(parseSignInLink(safeLink(tracked(LINK)))).toBe(LINK);
