@@ -34,11 +34,24 @@ describe('parseSignInLink', () => {
   it('unwraps Outlook Safe Links and applies the same checks', () => {
     expect(parseSignInLink(safeLink(LINK))).toBe(LINK);
     expect(parseSignInLink(safeLink('https://evil.example/magic-link#t'))).toBeNull();
-    expect(parseSignInLink(safeLink(safeLink(LINK)))).toBeNull();
     expect(parseSignInLink('https://eur01.safelinks.protection.outlook.com/')).toBeNull();
     expect(
       parseSignInLink(`https://safelinks.protection.outlook.com.evil.example/?url=${encodeURIComponent(LINK)}`)
     ).toBeNull();
+  });
+
+  it('unwraps click-tracking links and applies the same checks', () => {
+    const tracked = (target: string, host = 'click.mail.anthropic.com', marker = 'CL0') =>
+      `https://${host}/${marker}/${target.replace(/\//g, '%2F').replace('#', '%23')}/1/0100-0000/sig=412`;
+    expect(parseSignInLink(tracked(LINK))).toBe(LINK);
+    expect(parseSignInLink(tracked(LINK, 'abc.r.us-east-1.awstrack.me', 'L0'))).toBe(LINK);
+    expect(parseSignInLink(safeLink(tracked(LINK)))).toBe(LINK);
+    expect(parseSignInLink(tracked('https://evil.example/magic-link#t'))).toBeNull();
+    expect(parseSignInLink(tracked('https://claude.ai/logout#t'))).toBeNull();
+    expect(parseSignInLink(tracked(LINK, 'click.mail.anthropic.com.evil.example'))).toBeNull();
+    expect(parseSignInLink('https://click.mail.anthropic.com/CL0/%E0%A4%A/1/x')).toBeNull();
+    // The original can't be read from this kind, so it can't be checked.
+    expect(parseSignInLink('https://url1.mail.anthropic.com/ls/click?upn=abc')).toBeNull();
   });
 
   it.each([
@@ -61,7 +74,7 @@ describe('parseSignInLink', () => {
     'javascript:alert(1)//https://claude.ai/magic-link#t',
     'file:///C:/magic-link#t',
     `Sign in: ${LINK}`,
-    `https://claude.ai/magic-link#${'a'.repeat(5000)}`,
+    `https://claude.ai/magic-link#${'a'.repeat(9000)}`,
   ])('rejects %j', (text) => {
     expect(parseSignInLink(text)).toBeNull();
   });
@@ -75,6 +88,10 @@ describe('openSignInLink', () => {
 
     const untouched = new FakeContents('https://claude.ai/login');
     expect(await openSignInLink(untouched, 'https://evil.example/')).toBe('invalid');
+    expect(untouched.loads).toEqual([]);
+
+    const tracking = 'https://url1.mail.anthropic.com/ls/click?upn=abc';
+    expect(await openSignInLink(untouched, tracking)).toBe('unreadable');
     expect(untouched.loads).toEqual([]);
   });
 

@@ -2,7 +2,9 @@ const { ipcRenderer } = require('electron');
 
 const MESSAGES = {
   empty: 'Copy the link in the email first, then paste it here.',
-  invalid: "That isn't a Claude sign-in link. Copy it from the email again.",
+  invalid: "That isn't a Claude sign-in link. Check that you copied the one in the email from Claude.",
+  unreadable:
+    "This link can't be checked here. Open it in your browser, then enter the code it shows in the page below.",
   failed: "The link couldn't be opened. Check your connection and try again.",
   opened: 'Link opened. Follow any steps shown below.',
 };

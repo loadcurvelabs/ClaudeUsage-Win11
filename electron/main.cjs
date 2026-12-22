@@ -21,7 +21,7 @@ const PUBLISHER_WEBSITE_URL = 'https://loadcurvelabs.com';
 const CLAUDE_AUTH_PARTITION = 'persist:claude-account';
 const CLAUDE_CODE_USER_AGENT = 'claude-code/2.1.0';
 // Matches the body height in sign-in-bar.html.
-const SIGN_IN_BAR_HEIGHT = 104;
+const SIGN_IN_BAR_HEIGHT = 122;
 const NETWORK_TIMEOUT_MS = 15_000;
 let authWindow = null;
 let authView = null;

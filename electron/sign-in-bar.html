@@ -10,7 +10,7 @@
     <style>
       body {
         margin: 0;
-        height: 104px;
+        height: 122px;
         box-sizing: border-box;
         padding: 10px 16px 0;
         overflow: hidden;
@@ -62,11 +62,9 @@
       }
       #status {
         margin: 0;
-        overflow: hidden;
         color: #c3c6cf;
         font-size: 12px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        line-height: 1.35;
       }
       #status.error {
         color: #ffb4a2;
@@ -79,6 +77,6 @@
       <input id="link" type="text" placeholder="Paste link" autocomplete="off" spellcheck="false" />
       <button type="submit">Sign in</button>
     </form>
-    <p id="status" role="status">Copy the link in the email. Don't open it.</p>
+    <p id="status" role="status">Copy the link in the email without opening it. Already opened it? Enter the code in the page below.</p>
   </body>
 </html>

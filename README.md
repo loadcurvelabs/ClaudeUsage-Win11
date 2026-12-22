@@ -213,7 +213,7 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ## Revision History
 
 ### `v1.3.6` — 2026-12-22
-- **Paste your email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a box at the top: copy the link from the email without opening it, paste it into the box, and it opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links), and the link is never saved or logged.
+- **Paste your email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a box at the top: copy the link from the email without opening it, paste it into the box, and it opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links or email click tracking), and the link is never saved or logged. If you have already opened the link, type the code it shows into the sign-in window instead.
 - **Opus 5.6 and Sonnet 5.6**: The quick-log buttons and Usage Logger form offer the latest models, or a newer version found in your Claude Code logs.
 - **Usage by model version**: **By Model** shows each version you used on its own row (for example Opus 5.6 and Opus 5.5), read from your Claude Code logs, instead of one fixed label per model. Shares under 1% show as `<1%`.
 
