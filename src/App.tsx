@@ -93,9 +93,11 @@ export default function App() {
   }, [desktopMode, theme]);
 
   // Push live usage percentage + HiDPI badge PNG + widget alignment to native Windows 11 Electron tray
+  // Only the persistent taskbar widget window (sync leader) pushes tray updates so opening
+  // the flyout or logger doesn't render duplicate canvases or flicker the native tray menu.
   useEffect(() => {
     const api = window.claudeWidgetDesktop;
-    if (!api) return;
+    if (!api || desktopMode !== 'widget') return;
 
     // The main process animates the tray with spinnerFrames while a sync runs.
     const iconDataUrl = renderTrayIconDataUrl(metrics.primaryTaskbarPercent, metrics.primaryStatusLevel);
@@ -113,6 +115,7 @@ export default function App() {
       spinnerFrames,
     });
   }, [
+    desktopMode,
     activePlan,
     metrics.plan.name,
     metrics.primaryStatusLevel,

@@ -7,7 +7,9 @@ import core from '../electron/usage-core.cjs';
 const {
   mapModelName,
   parseClaudeCodeLogs,
+  dedupeResolvedPaths,
   readClaudeCodeLogsFromRoots,
+  readClaudeCodeLogsFromRootsAsync,
   detectPlanFromMeta,
   readOAuthCredentialsFromFiles,
   parsePercentValue,
@@ -136,6 +138,46 @@ describe('filesystem readers', () => {
     expect(res.sessions).toHaveLength(1);
   });
 
+  it('deduplicates repeated roots and caches unchanged files asynchronously', async () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cuw-'));
+    const projectsRoot = path.join(tmp, 'projects');
+    const dir = path.join(projectsRoot, '-proj');
+    fs.mkdirSync(dir, { recursive: true });
+    const logFile = path.join(dir, 's1.jsonl');
+    fs.writeFileSync(logFile, assistantTurn('m1', Date.now() - HOUR, { input_tokens: 3, output_tokens: 2 }));
+
+    expect(dedupeResolvedPaths([projectsRoot, path.join(projectsRoot, '.'), null])).toHaveLength(1);
+
+    const cache = new Map();
+    const first = await readClaudeCodeLogsFromRootsAsync([projectsRoot, projectsRoot], Date.now(), cache);
+    expect(first.rootFound).toBe(true);
+    expect(first.filesScanned).toBe(1);
+    expect(first.sessions).toHaveLength(1);
+    expect(cache.size).toBe(1);
+
+    // Second pass hits cache for the unchanged file
+    const second = await readClaudeCodeLogsFromRootsAsync([projectsRoot], Date.now(), cache);
+    expect(second.filesScanned).toBe(1);
+    expect(second.sessions[0].inputTokens).toBe(3);
+
+    // Updating the file refreshes the cache entry
+    fs.writeFileSync(
+      logFile,
+      [
+        assistantTurn('m1', Date.now() - HOUR, { input_tokens: 3, output_tokens: 2 }),
+        assistantTurn('m2', Date.now() - HOUR, { input_tokens: 10, output_tokens: 5 }),
+      ].join('\n')
+    );
+    const third = await readClaudeCodeLogsFromRootsAsync([projectsRoot], Date.now(), cache);
+    expect(third.sessions[0].inputTokens).toBe(13);
+
+    // Deleting the file evicts its cache entry
+    fs.rmSync(logFile);
+    const fourth = await readClaudeCodeLogsFromRootsAsync([projectsRoot], Date.now(), cache);
+    expect(fourth.filesScanned).toBe(0);
+    expect(cache.size).toBe(0);
+  });
+
   it('reads OAuth credentials and flags expired tokens', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cuw-'));
     const expired = path.join(tmp, 'expired.json');
@@ -152,11 +194,15 @@ describe('filesystem readers', () => {
 });
 
 describe('detectPlanFromMeta', () => {
-  it('detects plans from tier strings', () => {
+  it('detects plans from tier strings without matching unrelated substrings', () => {
     expect(detectPlanFromMeta('default_claude_max_20x')).toBe('max_20x');
     expect(detectPlanFromMeta('default_claude_max_5x')).toBe('max_5x');
     expect(detectPlanFromMeta('claude_max')).toBe('max_5x');
     expect(detectPlanFromMeta('claude_pro')).toBe('pro');
+    expect(detectPlanFromMeta('claude_pro max_tokens')).toBe('pro');
+    expect(detectPlanFromMeta('max_tokens')).toBeNull();
+    expect(detectPlanFromMeta('maximize_context')).toBeNull();
+    expect(detectPlanFromMeta('profile_chat')).toBeNull();
     expect(detectPlanFromMeta('free')).toBeNull();
     expect(detectPlanFromMeta('  ')).toBeNull();
   });

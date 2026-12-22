@@ -4,7 +4,7 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.4-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.5-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -211,6 +211,12 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.5` — 2026-12-21
+- **Lower CPU & smoother background operation**: Split the 1-second countdown clock from derived metrics, pace regression, usage alerts, and chart path rendering (now updated on a 15-second cadence and paused while windows are hidden). Only the persistent taskbar widget pushes native tray updates, eliminating duplicate canvas renders, menu flicker, and cross-window storage write-backs.
+- **Async cached local log scanning**: Local `.claude` JSONL logs are now read asynchronously off the main thread with an mtime/size cache and deduplicated config paths, preventing UI stalls on large Claude Code histories.
+- **Electron hardening & reliability**: Enabled sandboxing and navigation/popup guards across all app windows, restricted Claude sign-in cookie matching and SSO popups, added 15-second network fetch timeouts, fixed the single-instance startup race, and wired successful sign-ins directly into the rate-limit gate.
+- **Auto-updater & calibration fixes**: Manual **Check for Updates** now works even when automatic background checks are turned off, update timers and quit cleanup are properly torn down on exit, manual calibration inputs in the Usage Logger no longer reset mid-edit, and plan auto-detection uses strict token boundaries.
 
 ### `v1.3.4` — 2026-12-21
 - **Flyout fits without scrolling**: The flyout window now sizes itself to its content instead of a fixed height, so the quick-log buttons and footer are always visible. It grows when per-model limits or Extra Usage rows appear, stays anchored above the taskbar, and only scrolls if the screen is too short.

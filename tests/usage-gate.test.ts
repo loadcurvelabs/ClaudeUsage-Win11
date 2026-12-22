@@ -61,6 +61,20 @@ describe('createUsageFetchGate', () => {
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
+  it('seed() replaces cached failures and avoids duplicate requests inside the interval', async () => {
+    let t = 5_000;
+    const fetchFn = vi.fn(async () => ({ ok: false, reason: 'not-signed-in' }));
+    const gate = createUsageFetchGate(fetchFn, { minIntervalMs: 60_000, now: () => t });
+    await gate.get();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    t += 5_000;
+    gate.seed({ ok: true, weeklyPercent: 42 });
+    const res = await gate.get();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(res).toMatchObject({ ok: true, weeklyPercent: 42, cached: true });
+  });
+
   it('signals start and end only for real requests', async () => {
     const onStart = vi.fn();
     const onEnd = vi.fn();

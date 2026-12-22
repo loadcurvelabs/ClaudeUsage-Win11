@@ -61,6 +61,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export type SyncIntervalMinutes = 0 | 15 | 30 | 60;
 
 const MANUAL_REFRESH_COOLDOWN_MS = 60_000;
+const COARSE_CLOCK_MS = 15_000;
 
 interface PersistedState {
   activePlan: PlanId;
@@ -214,7 +215,13 @@ export function useClaudeUsage() {
   // Latest live reading, readable from async callbacks without re-creating them.
   const liveAccountUsageRef = useRef<LiveAccountUsage | null>(state.liveAccountUsage);
   liveAccountUsageRef.current = state.liveAccountUsage;
-  const [now, setNow] = useState<number>(() => Date.now());
+  // Coarse clock (15s + instant bump on state/sync mutations) drives derived metrics,
+  // pace regression, and alerts so the always-on taskbar widget never recomputes every second.
+  const [coarseNow, setCoarseNow] = useState<number>(() => Date.now());
+  // Fine 1s clock is only needed in windows that display second-level countdowns (flyout, logger, web).
+  const needsFineClock = !(isRunningInElectron() && isSyncLeaderWindow());
+  const [fineNow, setFineNow] = useState<number>(() => Date.now());
+  const now = needsFineClock ? fineNow : coarseNow;
   const [lastToast, setLastToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   // True while the main process is fetching usage for any window.
@@ -222,10 +229,15 @@ export function useClaudeUsage() {
   const [isConnectingAccount, setIsConnectingAccount] = useState(false);
   const [refreshCooldownUntil, setRefreshCooldownUntil] = useState<number>(0);
   const [refreshPulseKey, setRefreshPulseKey] = useState<number>(0);
+  // Skip writing back to localStorage on initial mount (if already stored) or after a storage event.
+  const skipNextPersistRef = useRef<boolean | null>(null);
 
   const triggerRefreshPulse = useCallback(() => {
+    const current = Date.now();
+    setCoarseNow(current);
+    if (needsFineClock) setFineNow(current);
     setRefreshPulseKey((k) => k + 1);
-  }, []);
+  }, [needsFineClock]);
 
   const showToast = useCallback((message: string) => {
     setLastToast(message);
@@ -419,11 +431,44 @@ export function useClaudeUsage() {
     });
   }, []);
 
-  // Local 1-second clock ONLY updates local UI countdowns & Windows taskbar clock (zero data pulls)
+  // Coarse 15-second clock for derived metrics, pace forecasts, and reset alerts (zero data pulls).
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    const id = window.setInterval(() => setCoarseNow(Date.now()), COARSE_CLOCK_MS);
     return () => window.clearInterval(id);
   }, []);
+
+  // Fine 1-second clock ONLY in windows that render live countdowns/clocks, paused while hidden.
+  useEffect(() => {
+    if (!needsFineClock) return;
+    let id: number | null = null;
+
+    const start = () => {
+      if (id !== null) return;
+      id = window.setInterval(() => setFineNow(Date.now()), 1000);
+    };
+    const stop = () => {
+      if (id === null) return;
+      window.clearInterval(id);
+      id = null;
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        const current = Date.now();
+        setFineNow(current);
+        setCoarseNow(current);
+        start();
+      }
+    };
+
+    if (!document.hidden) start();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [needsFineClock]);
 
   // Conservative scheduled background sync (disabled when syncIntervalMinutes === 0)
   useEffect(() => {
@@ -435,13 +480,26 @@ export function useClaudeUsage() {
         void syncAccountUsage(true);
       } else {
         setState((prev) => ({ ...prev, lastSyncedAt: Date.now() }));
-        setRefreshPulseKey((k) => k + 1);
+        triggerRefreshPulse();
       }
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [state.syncIntervalMinutes, syncAccountUsage, syncLocalLogs]);
+  }, [state.syncIntervalMinutes, syncAccountUsage, syncLocalLogs, triggerRefreshPulse]);
 
   useEffect(() => {
+    if (skipNextPersistRef.current === null) {
+      let alreadyStored = false;
+      try {
+        alreadyStored = localStorage.getItem(STORAGE_KEY) !== null;
+      } catch {
+        alreadyStored = false;
+      }
+      skipNextPersistRef.current = false;
+      if (alreadyStored) return;
+    } else if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -457,6 +515,8 @@ export function useClaudeUsage() {
         return;
       }
       if (e.key !== STORAGE_KEY || !e.newValue) return;
+      skipNextPersistRef.current = true;
+      setCoarseNow(Date.now());
       setState(loadInitialState());
     };
     window.addEventListener('storage', onStorage);
@@ -668,15 +728,15 @@ export function useClaudeUsage() {
 
   const metrics: DerivedUsageMetrics = useMemo(() => {
     const plan = PLANS[state.activePlan];
-    const fiveHourCutoff = now - FIVE_HOURS_MS;
-    const weeklyCutoff = now - SEVEN_DAYS_MS;
+    const fiveHourCutoff = coarseNow - FIVE_HOURS_MS;
+    const weeklyCutoff = coarseNow - SEVEN_DAYS_MS;
 
     const weeklySessions = state.sessions.filter((s) => s.timestamp >= weeklyCutoff);
     const fiveHourSessions = plan.hasFiveHourGate
       ? state.sessions.filter((s) => s.timestamp >= fiveHourCutoff)
       : [];
 
-    const todayStart = new Date(now);
+    const todayStart = new Date(coarseNow);
     todayStart.setHours(0, 0, 0, 0);
     const todaySessions = state.sessions.filter((s) => s.timestamp >= todayStart.getTime());
 
@@ -692,8 +752,8 @@ export function useClaudeUsage() {
     const hasFreshLiveWeekly =
       live !== null &&
       live.weeklyPercent !== null &&
-      now - live.fetchedAt < SEVEN_DAYS_MS &&
-      (!live.weeklyResetAt || now < live.weeklyResetAt);
+      coarseNow - live.fetchedAt < SEVEN_DAYS_MS &&
+      (!live.weeklyResetAt || coarseNow < live.weeklyResetAt);
 
     if (hasFreshLiveWeekly && live && live.weeklyPercent !== null) {
       weeklyPercent = live.weeklyPercent;
@@ -703,7 +763,7 @@ export function useClaudeUsage() {
     if (
       state.calibration &&
       state.calibration.weeklyPercent !== null &&
-      now - state.calibration.calibratedAt < SEVEN_DAYS_MS &&
+      coarseNow - state.calibration.calibratedAt < SEVEN_DAYS_MS &&
       (!live || state.calibration.calibratedAt > live.fetchedAt)
     ) {
       const postCalSessions = weeklySessions.filter(
@@ -730,8 +790,8 @@ export function useClaudeUsage() {
       const hasFreshLiveFiveHour =
         live !== null &&
         live.fiveHourPercent !== null &&
-        now - live.fetchedAt < FIVE_HOURS_MS &&
-        (!live.fiveHourResetAt || now < live.fiveHourResetAt);
+        coarseNow - live.fetchedAt < FIVE_HOURS_MS &&
+        (!live.fiveHourResetAt || coarseNow < live.fiveHourResetAt);
 
       if (hasFreshLiveFiveHour && live && live.fiveHourPercent !== null) {
         fiveHourPercent = live.fiveHourPercent;
@@ -741,7 +801,7 @@ export function useClaudeUsage() {
       if (
         state.calibration &&
         state.calibration.fiveHourPercent !== null &&
-        now - state.calibration.calibratedAt < FIVE_HOURS_MS &&
+        coarseNow - state.calibration.calibratedAt < FIVE_HOURS_MS &&
         (!live || state.calibration.calibratedAt > live.fetchedAt)
       ) {
         const postCal5h = fiveHourSessions.filter(
@@ -765,7 +825,7 @@ export function useClaudeUsage() {
         state.calibration &&
         state.calibration.fiveHourPercent !== null &&
         state.calibration.fiveHourPercent > 0 &&
-        now - state.calibration.calibratedAt < FIVE_HOURS_MS
+        coarseNow - state.calibration.calibratedAt < FIVE_HOURS_MS
       ) {
         fiveHourResetAt = state.calibration.calibratedAt + FIVE_HOURS_MS;
       } else {
@@ -776,7 +836,7 @@ export function useClaudeUsage() {
     const weeklyResetAt =
       hasFreshLiveWeekly && live && live.weeklyResetAt
         ? live.weeklyResetAt
-        : computeNextWeeklyReset(now, state.weeklyResetAnchorDay, state.weeklyResetHour);
+        : computeNextWeeklyReset(coarseNow, state.weeklyResetAnchorDay, state.weeklyResetHour);
 
     const weeklyStatus = getStatusFromPercent(weeklyPercent);
 
@@ -841,7 +901,7 @@ export function useClaudeUsage() {
 
     // 7-day daily history (oldest -> today, strictly in local timezone)
     const dailyHistory: DailyActivityPoint[] = [];
-    const todayDate = new Date(now);
+    const todayDate = new Date(coarseNow);
     todayDate.setHours(0, 0, 0, 0);
 
     for (let offset = 6; offset >= 0; offset--) {
@@ -872,16 +932,16 @@ export function useClaudeUsage() {
     const modelLimits: ModelLimit[] =
       live && Array.isArray(live.modelLimits)
         ? live.modelLimits.filter(
-            (l) => l.percent !== null && isFreshLiveWindow(l.resetAt, live.fetchedAt, now)
+            (l) => l.percent !== null && isFreshLiveWindow(l.resetAt, live.fetchedAt, coarseNow)
           )
         : [];
     const extraUsage: ExtraUsage | null =
-      live && live.extraUsage && now - live.fetchedAt < SEVEN_DAYS_MS ? live.extraUsage : null;
+      live && live.extraUsage && coarseNow - live.fetchedAt < SEVEN_DAYS_MS ? live.extraUsage : null;
 
     // Usage history: stored readings, or a generated sample in the browser preview.
     const history =
       state.dataSource === 'sample' && !isRunningInElectron()
-        ? buildSampleHistory(now, {
+        ? buildSampleHistory(coarseNow, {
             fiveHour: fiveHourPercent,
             fiveHourResetAt,
             weekly: weeklyPercent,
@@ -894,7 +954,7 @@ export function useClaudeUsage() {
         ? computePace(
             fiveHourPercent,
             fiveHourResetAt,
-            now,
+            coarseNow,
             FIVE_HOUR_PACE_WINDOW,
             history
               .filter((p) => p.fiveHour !== null)
@@ -904,7 +964,7 @@ export function useClaudeUsage() {
     const weeklyPace = computePace(
       weeklyPercent,
       weeklyResetAt,
-      now,
+      coarseNow,
       WEEKLY_PACE_WINDOW,
       history.map((p) => ({ t: p.t, v: p.weekly }))
     );
@@ -959,7 +1019,7 @@ export function useClaudeUsage() {
       history,
     };
   }, [
-    now,
+    coarseNow,
     storedHistory,
     state.dataSource,
     state.activePlan,
@@ -1005,10 +1065,14 @@ export function useClaudeUsage() {
 
   // Usage alerts: compare readings with thresholds (sync leader only, desktop app only).
   const alertLedgerRef = useRef<AlertLedger | null>(null);
+  const alertLedgerJsonRef = useRef<string>('');
   useEffect(() => {
     const api = window.claudeWidgetDesktop;
     if (!api?.showNotification || !isSyncLeaderWindow() || state.dataSource === 'sample') return;
-    if (alertLedgerRef.current === null) alertLedgerRef.current = loadAlertLedger();
+    if (alertLedgerRef.current === null) {
+      alertLedgerRef.current = loadAlertLedger();
+      alertLedgerJsonRef.current = JSON.stringify(alertLedgerRef.current);
+    }
 
     const readings: AlertReading[] = [];
     if (metrics.plan.hasFiveHourGate) {
@@ -1042,17 +1106,17 @@ export function useClaudeUsage() {
       });
     }
 
-    const prevLedger = alertLedgerRef.current;
     const { ledger, notifications } = evaluateAlerts(
-      prevLedger,
+      alertLedgerRef.current,
       readings,
       state.alertSettings,
-      now,
-      (resetAt) => formatResetMoment(resetAt, now)
+      coarseNow,
+      (resetAt) => formatResetMoment(resetAt, coarseNow)
     );
     const serialized = JSON.stringify(ledger);
-    if (serialized !== JSON.stringify(prevLedger)) {
+    if (serialized !== alertLedgerJsonRef.current) {
       alertLedgerRef.current = ledger;
+      alertLedgerJsonRef.current = serialized;
       try {
         localStorage.setItem(ALERT_LEDGER_STORAGE_KEY, serialized);
       } catch {
@@ -1062,7 +1126,7 @@ export function useClaudeUsage() {
     for (const n of notifications) {
       api.showNotification({ title: n.title, body: n.body });
     }
-  }, [metrics, now, state.alertSettings, state.dataSource]);
+  }, [metrics, coarseNow, state.alertSettings, state.dataSource]);
 
   const setAlertSettings = useCallback((patch: Partial<AlertSettings>) => {
     setState((prev) => ({
@@ -1094,7 +1158,7 @@ export function useClaudeUsage() {
     accountSyncStatus: getAccountSyncStatus(
       state.liveAccountUsage,
       state.accountSignedOut,
-      now,
+      coarseNow,
       state.syncIntervalMinutes
     ),
     dataSource: state.dataSource,

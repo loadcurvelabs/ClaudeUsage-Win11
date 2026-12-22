@@ -55,31 +55,43 @@ export function UsageHistoryChart({
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const start = now - RANGES[range].ms;
-  const visible = useMemo(() => history.filter((p) => p.t >= start && p.t <= now), [history, start, now]);
+  // Bucket the chart's right edge to 15s so 1-second UI ticks don't re-filter
+  // thousands of points or rebuild SVG paths every second.
+  const chartNow = Math.ceil(now / 15_000) * 15_000;
+  const start = chartNow - RANGES[range].ms;
+  const visible = useMemo(
+    () => history.filter((p) => p.t >= start && p.t <= chartNow),
+    [history, start, chartNow]
+  );
 
-  const x = (t: number) => ((t - start) / (now - start)) * WIDTH;
+  const x = (t: number) => ((t - start) / (chartNow - start)) * WIDTH;
   const y = (v: number) => HEIGHT - (Math.min(100, Math.max(0, v)) / 100) * HEIGHT;
 
-  const weeklyPath = buildPath(
-    visible.map((p) => ({ t: p.t, v: p.weekly })),
-    x,
-    y
-  );
-  const fiveHourPath = showFiveHour
-    ? buildPath(
-        visible.filter((p) => p.fiveHour !== null).map((p) => ({ t: p.t, v: p.fiveHour as number })),
-        x,
-        y
-      )
-    : '';
+  const { weeklyPath, fiveHourPath } = useMemo(() => {
+    const xPos = (t: number) => ((t - start) / (chartNow - start)) * WIDTH;
+    const yPos = (v: number) => HEIGHT - (Math.min(100, Math.max(0, v)) / 100) * HEIGHT;
+    return {
+      weeklyPath: buildPath(
+        visible.map((p) => ({ t: p.t, v: p.weekly })),
+        xPos,
+        yPos
+      ),
+      fiveHourPath: showFiveHour
+        ? buildPath(
+            visible.filter((p) => p.fiveHour !== null).map((p) => ({ t: p.t, v: p.fiveHour as number })),
+            xPos,
+            yPos
+          )
+        : '',
+    };
+  }, [visible, start, chartNow, showFiveHour]);
 
   const hovered = hoverIndex !== null ? visible[hoverIndex] : null;
 
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect || visible.length === 0) return;
-    const t = start + ((e.clientX - rect.left) / rect.width) * (now - start);
+    const t = start + ((e.clientX - rect.left) / rect.width) * (chartNow - start);
     let best = 0;
     for (let i = 1; i < visible.length; i++) {
       if (Math.abs(visible[i].t - t) < Math.abs(visible[best].t - t)) best = i;

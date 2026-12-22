@@ -13,15 +13,19 @@ const {
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const PUBLISHER_WEBSITE_URL = 'https://loadcurvelabs.com';
 const CLAUDE_AUTH_PARTITION = 'persist:claude-account';
 const CLAUDE_CODE_USER_AGENT = 'claude-code/2.1.0';
+const NETWORK_TIMEOUT_MS = 15_000;
 let authWindow = null;
 let apiRateLimitUntilMs = 0;
+const localLogFileCache = new Map();
 
 const {
-  readClaudeCodeLogsFromRoots,
+  dedupeResolvedPaths,
+  readClaudeCodeLogsFromRootsAsync,
   readOAuthCredentialsFromFiles,
   normalizeUsageResponse,
   pickActiveOrg,
@@ -30,24 +34,29 @@ const {
   createUsageFetchGate,
   pickAccountFailure,
 } = require('./usage-core.cjs');
-const { initAutoUpdater, buildUpdateMenuItems } = require('./updater.cjs');
+const { initAutoUpdater, buildUpdateMenuItems, stopAutoUpdater } = require('./updater.cjs');
 const { createFullscreenDetector } = require('./fullscreen.cjs');
 
 function claudeConfigRoots() {
-  return [
+  return dedupeResolvedPaths([
     process.env.CLAUDE_CONFIG_DIR || null,
     path.join(os.homedir(), '.claude'),
     path.join(os.homedir(), '.config', 'claude'),
-  ].filter(Boolean);
+  ]);
 }
 
 /**
  * Reads real local Claude Code session logs from %USERPROFILE%\.claude\projects\**\*.jsonl
+ * asynchronously with an mtime/size cache so unchanged files are not re-parsed on the main thread.
  * Deduplicates streaming assistant chunks by message.id so tokens are never double-counted.
  * Makes ZERO network requests to Anthropic.
  */
 function readLocalClaudeCodeLogs() {
-  return readClaudeCodeLogsFromRoots(claudeConfigRoots().map((root) => path.join(root, 'projects')));
+  return readClaudeCodeLogsFromRootsAsync(
+    claudeConfigRoots().map((root) => path.join(root, 'projects')),
+    Date.now(),
+    localLogFileCache
+  );
 }
 
 async function readJsonSafely(response) {
@@ -106,6 +115,7 @@ async function fetchClaudeUsageViaSession() {
       method: 'GET',
       headers,
       credentials: 'include',
+      signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
     });
 
     if (orgsRes.status === 429) {
@@ -142,6 +152,7 @@ async function fetchClaudeUsageViaSession() {
         method: 'GET',
         headers,
         credentials: 'include',
+        signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
       }
     );
 
@@ -194,6 +205,7 @@ async function fetchClaudeUsageViaOAuth() {
         'User-Agent': CLAUDE_CODE_USER_AGENT,
         Accept: 'application/json',
       },
+      signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
     });
 
     if (res.status === 429) {
@@ -283,6 +295,19 @@ const accountUsageGate = createUsageFetchGate(() => fetchAuthorizedAccountUsage(
   onEnd: () => setSyncIndicator(false),
 });
 
+function isClaudeCookieDomain(domain) {
+  const d = String(domain || '').toLowerCase();
+  return d === 'claude.ai' || d.endsWith('.claude.ai');
+}
+
+function isHttpsUrl(url) {
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function openClaudeConnectWindow() {
   return new Promise((resolve) => {
     if (authWindow && !authWindow.isDestroyed()) {
@@ -294,6 +319,7 @@ function openClaudeConnectWindow() {
 
     let settled = false;
     let checking = false;
+    let cookieVerifyTimer = null;
 
     const finish = (result) => {
       if (settled) return;
@@ -317,6 +343,31 @@ function openClaudeConnectWindow() {
       },
     });
 
+    // Allow HTTPS OAuth/SSO flows (e.g. Google/Apple sign-in) inside the same isolated
+    // sandboxed partition, and block non-HTTPS navigation or popups.
+    authWindow.webContents.on('will-navigate', (event, url) => {
+      if (!isHttpsUrl(url)) {
+        event.preventDefault();
+      }
+    });
+    authWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (!isHttpsUrl(url)) {
+        return { action: 'deny' };
+      }
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true,
+          webPreferences: {
+            partition: CLAUDE_AUTH_PARTITION,
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
+    });
+
     const tryVerifyLogin = async () => {
       if (settled || checking) return;
       if (Date.now() < apiRateLimitUntilMs) return;
@@ -326,6 +377,7 @@ function openClaudeConnectWindow() {
         if (!hasCookie) return;
         const usage = await fetchClaudeUsageViaSession();
         if (usage.ok) {
+          accountUsageGate.seed(usage);
           broadcastCommand('account-connected', usage);
           finish(usage);
           if (authWindow && !authWindow.isDestroyed()) {
@@ -350,8 +402,12 @@ function openClaudeConnectWindow() {
     });
 
     const cookieListener = (_event, cookie, _cause, removed) => {
-      if (!removed && cookie.name === 'sessionKey' && cookie.domain.includes('claude.ai')) {
-        setTimeout(() => void tryVerifyLogin(), 600);
+      if (!removed && cookie.name === 'sessionKey' && isClaudeCookieDomain(cookie.domain)) {
+        if (cookieVerifyTimer) clearTimeout(cookieVerifyTimer);
+        cookieVerifyTimer = setTimeout(() => {
+          cookieVerifyTimer = null;
+          void tryVerifyLogin();
+        }, 600);
       }
     };
 
@@ -359,11 +415,24 @@ function openClaudeConnectWindow() {
     authSession.cookies.on('changed', cookieListener);
 
     authWindow.on('closed', async () => {
+      if (cookieVerifyTimer) {
+        clearTimeout(cookieVerifyTimer);
+        cookieVerifyTimer = null;
+      }
       authSession.cookies.removeListener('changed', cookieListener);
       authWindow = null;
       if (!settled) {
+        if (Date.now() < apiRateLimitUntilMs) {
+          finish({
+            ok: false,
+            reason: 'rate-limited',
+            retryAfterSec: Math.ceil((apiRateLimitUntilMs - Date.now()) / 1000),
+          });
+          return;
+        }
         const usage = await fetchClaudeUsageViaSession();
         if (usage.ok) {
+          accountUsageGate.seed(usage);
           broadcastCommand('account-connected', usage);
           finish(usage);
         } else {
@@ -571,6 +640,17 @@ function keepOnTopTick() {
   );
 }
 
+/** Prevents internal app windows from navigating away or opening popups. */
+function hardenAppWindow(win) {
+  const allowedPrefix = isDev ? DEV_URL : pathToFileURL(PROD_INDEX).href;
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(allowedPrefix)) {
+      event.preventDefault();
+    }
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
 function createTaskbarWidgetWindow() {
   widgetWindow = new BrowserWindow({
     width: 224,
@@ -591,8 +671,10 @@ function createTaskbarWidgetWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
+  hardenAppWindow(widgetWindow);
 
   // Stay layered cleanly above the native Windows 11 taskbar
   widgetWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -634,8 +716,10 @@ function createFlyoutWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
+  hardenAppWindow(flyoutWindow);
 
   flyoutWindow.setAlwaysOnTop(true, 'pop-up-menu');
   flyoutWindow.loadURL(getPageUrl('tray'));
@@ -679,8 +763,10 @@ function openLoggerWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
+  hardenAppWindow(loggerWindow);
 
   loggerWindow.loadURL(getPageUrl('logger'));
 
@@ -951,45 +1037,54 @@ function createTray() {
   rebuildTrayMenu();
 }
 
-app.whenReady().then(() => {
-  // Windows matches notifications to the Start Menu shortcut by this id (the appId).
-  if (process.platform === 'win32') {
-    app.setAppUserModelId('com.claudeusage.win11widget');
-  }
-  createTray();
-  initAutoUpdater(() => rebuildTrayMenu());
-  createTaskbarWidgetWindow();
-  createFlyoutWindow();
+if (gotLock) {
+  app.whenReady().then(() => {
+    // Windows matches notifications to the Start Menu shortcut by this id (the appId).
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.claudeusage.win11widget');
+    }
+    createTray();
+    initAutoUpdater(() => rebuildTrayMenu());
+    createTaskbarWidgetWindow();
+    createFlyoutWindow();
 
-  screen.on('display-metrics-changed', () => {
-    positionTaskbarWidget();
-    if (flyoutWindow && flyoutWindow.isVisible()) {
+    screen.on('display-metrics-changed', () => {
+      positionTaskbarWidget();
+      if (flyoutWindow && flyoutWindow.isVisible()) {
+        positionFlyoutNearAnchor();
+      }
+    });
+
+    flyoutWindow.once('ready-to-show', () => {
       positionFlyoutNearAnchor();
+      flyoutWindow.show();
+    });
+  });
+
+  app.on('second-instance', () => {
+    applyTaskbarWidgetVisibility();
+    toggleFlyout();
+  });
+
+  app.on('before-quit', () => {
+    stopKeepOnTopLoop();
+    stopTraySpinner();
+    stopAutoUpdater();
+    if (syncIndicatorTimer) {
+      clearTimeout(syncIndicatorTimer);
+      syncIndicatorTimer = null;
     }
   });
 
-  flyoutWindow.once('ready-to-show', () => {
-    positionFlyoutNearAnchor();
-    flyoutWindow.show();
+  app.on('window-all-closed', (e) => {
+    e.preventDefault();
   });
-});
-
-app.on('second-instance', () => {
-  applyTaskbarWidgetVisibility();
-  toggleFlyout();
-});
-
-app.on('window-all-closed', (e) => {
-  e.preventDefault();
-});
+}
 
 // IPC Handlers from renderer
 ipcMain.on('claude-widget:update-tray', (_event, data) => {
   if (!tray || !data) return;
-  const positionChanged =
-    data.widgetPosition && data.widgetPosition !== lastTrayState.widgetPosition;
-
-  lastTrayState = {
+  const nextState = {
     percent: Math.round(data.percent ?? 0),
     windowLabel: data.windowLabel || '',
     tokenLabel: data.tokenLabel || '',
@@ -998,6 +1093,16 @@ ipcMain.on('claude-widget:update-tray', (_event, data) => {
     statusLevel: data.statusLevel || 'nominal',
     widgetPosition: data.widgetPosition === 'right' ? 'right' : 'left',
   };
+
+  const positionChanged = nextState.widgetPosition !== lastTrayState.widgetPosition;
+  const menuChanged =
+    positionChanged ||
+    nextState.percent !== lastTrayState.percent ||
+    nextState.windowLabel !== lastTrayState.windowLabel ||
+    nextState.planId !== lastTrayState.planId ||
+    nextState.planName !== lastTrayState.planName;
+
+  lastTrayState = nextState;
 
   if (positionChanged) {
     positionTaskbarWidget();
@@ -1020,7 +1125,9 @@ ipcMain.on('claude-widget:update-tray', (_event, data) => {
     if (frames.length > 0) traySpinnerFrames = frames;
   }
 
-  rebuildTrayMenu();
+  if (menuChanged) {
+    rebuildTrayMenu();
+  }
 });
 
 ipcMain.on('claude-widget:toggle-flyout', () => {

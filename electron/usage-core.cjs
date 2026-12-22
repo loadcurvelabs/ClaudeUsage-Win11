@@ -24,64 +24,64 @@ function toTokenCount(val) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-/**
- * Parses the contents of Claude Code `.jsonl` session logs into per-session,
- * per-model, per-hour usage buckets.
- *
- * @param {Array<{ filePath: string, content: string, mtimeMs: number }>} files
- * @param {{ nowMs?: number, windowMs?: number }} [opts]
- */
-function parseClaudeCodeLogs(files, opts = {}) {
-  const nowMs = opts.nowMs ?? Date.now();
-  const cutoffMs = nowMs - (opts.windowMs ?? SEVEN_DAYS_MS);
-
-  // Deduplicate streaming/forked assistant turns globally by message.id across all files
-  const globalTurns = new Map();
+function extractTurnsFromContent(filePath, content, mtimeMs, cutoffMs) {
+  const projectFolder = path.basename(path.dirname(filePath)) || 'Claude Code';
+  const sessionBase = path.basename(filePath, '.jsonl').slice(0, 8);
+  const lines = String(content || '').split(/\r?\n/);
+  const turns = [];
   let fallbackIndex = 0;
 
-  for (const file of files) {
-    const projectFolder = path.basename(path.dirname(file.filePath)) || 'Claude Code';
-    const sessionBase = path.basename(file.filePath, '.jsonl').slice(0, 8);
-    const lines = String(file.content || '').split(/\r?\n/);
+  for (const line of lines) {
+    if (!line || line[0] !== '{') continue;
+    let obj;
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!obj || typeof obj !== 'object') continue;
 
-    for (const line of lines) {
-      if (!line || line[0] !== '{') continue;
-      let obj;
-      try {
-        obj = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (!obj || typeof obj !== 'object') continue;
+    const msg = obj.message && typeof obj.message === 'object' ? obj.message : obj;
+    const usage = msg.usage || obj.usage;
+    if (!usage || typeof usage !== 'object') continue;
 
-      const msg = obj.message && typeof obj.message === 'object' ? obj.message : obj;
-      const usage = msg.usage || obj.usage;
-      if (!usage || typeof usage !== 'object') continue;
+    const inputTokens = toTokenCount(usage.input_tokens);
+    const outputTokens = toTokenCount(usage.output_tokens);
+    const cacheReadTokens = toTokenCount(usage.cache_read_input_tokens);
+    const cacheWriteTokens = toTokenCount(usage.cache_creation_input_tokens);
+    if (inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens <= 0) continue;
 
-      const inputTokens = toTokenCount(usage.input_tokens);
-      const outputTokens = toTokenCount(usage.output_tokens);
-      const cacheReadTokens = toTokenCount(usage.cache_read_input_tokens);
-      const cacheWriteTokens = toTokenCount(usage.cache_creation_input_tokens);
-      if (inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens <= 0) continue;
+    const ts = obj.timestamp ? Date.parse(obj.timestamp) : NaN;
+    const timestamp = Number.isFinite(ts) ? ts : mtimeMs;
+    if (cutoffMs !== null && timestamp < cutoffMs) continue;
 
-      const ts = obj.timestamp ? Date.parse(obj.timestamp) : NaN;
-      const timestamp = Number.isFinite(ts) ? ts : file.mtimeMs;
-      if (timestamp < cutoffMs) continue;
+    const msgKey = msg.id || obj.requestId || `${sessionBase}-line-${fallbackIndex++}`;
+    turns.push({
+      msgKey,
+      sessionBase,
+      projectFolder,
+      timestamp,
+      model: mapModelName(msg.model || obj.model),
+      inputTokens,
+      outputTokens,
+      cacheReadTokens,
+      cacheWriteTokens,
+    });
+  }
 
-      const msgKey = msg.id || obj.requestId || `${sessionBase}-line-${fallbackIndex++}`;
-      const existing = globalTurns.get(msgKey);
+  return turns;
+}
+
+function buildSessionsFromTurns(turnLists, cutoffMs) {
+  // Deduplicate streaming/forked assistant turns globally by message.id across all files
+  const globalTurns = new Map();
+  for (const turns of turnLists) {
+    for (const turn of turns) {
+      if (turn.timestamp < cutoffMs) continue;
+      const existing = globalTurns.get(turn.msgKey);
       // Keep the latest / highest output_tokens snapshot for streaming chunks of the same message
-      if (!existing || outputTokens >= existing.outputTokens) {
-        globalTurns.set(msgKey, {
-          sessionBase,
-          projectFolder,
-          timestamp,
-          model: mapModelName(msg.model || obj.model),
-          inputTokens,
-          outputTokens,
-          cacheReadTokens,
-          cacheWriteTokens,
-        });
+      if (!existing || turn.outputTokens >= existing.outputTokens) {
+        globalTurns.set(turn.msgKey, turn);
       }
     }
   }
@@ -128,6 +128,36 @@ function parseClaudeCodeLogs(files, opts = {}) {
   return sessions;
 }
 
+/**
+ * Parses the contents of Claude Code `.jsonl` session logs into per-session,
+ * per-model, per-hour usage buckets.
+ *
+ * @param {Array<{ filePath: string, content: string, mtimeMs: number }>} files
+ * @param {{ nowMs?: number, windowMs?: number }} [opts]
+ */
+function parseClaudeCodeLogs(files, opts = {}) {
+  const nowMs = opts.nowMs ?? Date.now();
+  const cutoffMs = nowMs - (opts.windowMs ?? SEVEN_DAYS_MS);
+  const turnLists = files.map((file) =>
+    extractTurnsFromContent(file.filePath, file.content, file.mtimeMs, cutoffMs)
+  );
+  return buildSessionsFromTurns(turnLists, cutoffMs);
+}
+
+function dedupeResolvedPaths(candidatePaths) {
+  const seen = new Set();
+  const unique = [];
+  for (const p of candidatePaths) {
+    if (!p) continue;
+    const resolved = path.resolve(p);
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(resolved);
+  }
+  return unique;
+}
+
 function collectRecentJsonlFiles(dir, cutoffMs, results = []) {
   let entries;
   try {
@@ -143,7 +173,32 @@ function collectRecentJsonlFiles(dir, cutoffMs, results = []) {
       try {
         const stat = fs.statSync(fullPath);
         if (stat.mtimeMs >= cutoffMs) {
-          results.push(fullPath);
+          results.push({ filePath: fullPath, mtimeMs: stat.mtimeMs, size: stat.size });
+        }
+      } catch {
+        // Skip unreadable files
+      }
+    }
+  }
+  return results;
+}
+
+async function collectRecentJsonlFilesAsync(dir, cutoffMs, results = []) {
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return results;
+  }
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await collectRecentJsonlFilesAsync(fullPath, cutoffMs, results);
+    } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      try {
+        const stat = await fs.promises.stat(fullPath);
+        if (stat.mtimeMs >= cutoffMs) {
+          results.push({ filePath: fullPath, mtimeMs: stat.mtimeMs, size: stat.size });
         }
       } catch {
         // Skip unreadable files
@@ -159,9 +214,9 @@ function collectRecentJsonlFiles(dir, cutoffMs, results = []) {
  */
 function readClaudeCodeLogsFromRoots(candidateRoots, nowMs = Date.now()) {
   const cutoffMs = nowMs - SEVEN_DAYS_MS;
-  const existingRoots = candidateRoots.filter((dir) => {
+  const existingRoots = dedupeResolvedPaths(candidateRoots).filter((dir) => {
     try {
-      return Boolean(dir) && fs.existsSync(dir) && fs.statSync(dir).isDirectory();
+      return fs.existsSync(dir) && fs.statSync(dir).isDirectory();
     } catch {
       return false;
     }
@@ -171,18 +226,18 @@ function readClaudeCodeLogsFromRoots(candidateRoots, nowMs = Date.now()) {
     return { rootFound: false, filesScanned: 0, sessions: [] };
   }
 
-  const filePaths = [];
+  const recentFiles = [];
   for (const root of existingRoots) {
-    collectRecentJsonlFiles(root, cutoffMs, filePaths);
+    collectRecentJsonlFiles(root, cutoffMs, recentFiles);
   }
 
   const files = [];
-  for (const filePath of filePaths) {
+  for (const info of recentFiles) {
     try {
       files.push({
-        filePath,
-        content: fs.readFileSync(filePath, 'utf8'),
-        mtimeMs: fs.statSync(filePath).mtimeMs,
+        filePath: info.filePath,
+        content: fs.readFileSync(info.filePath, 'utf8'),
+        mtimeMs: info.mtimeMs,
       });
     } catch {
       // Skip unreadable files
@@ -191,17 +246,96 @@ function readClaudeCodeLogsFromRoots(candidateRoots, nowMs = Date.now()) {
 
   return {
     rootFound: true,
-    filesScanned: filePaths.length,
+    filesScanned: recentFiles.length,
     sessions: parseClaudeCodeLogs(files, { nowMs }),
+  };
+}
+
+/**
+ * Async, non-blocking reader for local Claude Code session logs with an optional
+ * per-file cache keyed by `(filePath, mtimeMs, size)` so unchanged `.jsonl` files
+ * are not re-read or re-parsed on every sync.
+ *
+ * @param {Array<string | null | undefined>} candidateRoots
+ * @param {number} [nowMs]
+ * @param {Map<string, { mtimeMs: number, size: number, turns: Array<Record<string, unknown>> }> | null} [fileCache]
+ */
+async function readClaudeCodeLogsFromRootsAsync(
+  candidateRoots,
+  nowMs = Date.now(),
+  fileCache = null
+) {
+  const cutoffMs = nowMs - SEVEN_DAYS_MS;
+  const uniqueRoots = dedupeResolvedPaths(candidateRoots);
+  const existingRoots = [];
+  for (const dir of uniqueRoots) {
+    try {
+      const stat = await fs.promises.stat(dir);
+      if (stat.isDirectory()) existingRoots.push(dir);
+    } catch {
+      // Root does not exist or is unreadable
+    }
+  }
+
+  if (existingRoots.length === 0) {
+    if (fileCache) fileCache.clear();
+    return { rootFound: false, filesScanned: 0, sessions: [] };
+  }
+
+  const recentFiles = [];
+  for (const root of existingRoots) {
+    await collectRecentJsonlFilesAsync(root, cutoffMs, recentFiles);
+  }
+
+  const activePaths = new Set();
+  const turnLists = [];
+
+  for (const info of recentFiles) {
+    activePaths.add(info.filePath);
+    const cached = fileCache ? fileCache.get(info.filePath) : null;
+    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+      turnLists.push(cached.turns);
+      continue;
+    }
+    try {
+      const content = await fs.promises.readFile(info.filePath, 'utf8');
+      // Parse without cutoff so cached turns stay accurate if nowMs advances slightly;
+      // buildSessionsFromTurns applies the exact cutoffMs window.
+      const turns = extractTurnsFromContent(info.filePath, content, info.mtimeMs, null);
+      if (fileCache) {
+        fileCache.set(info.filePath, { mtimeMs: info.mtimeMs, size: info.size, turns });
+      }
+      turnLists.push(turns);
+    } catch {
+      // Skip unreadable files
+    }
+  }
+
+  if (fileCache) {
+    for (const key of fileCache.keys()) {
+      if (!activePaths.has(key)) fileCache.delete(key);
+    }
+  }
+
+  return {
+    rootFound: true,
+    filesScanned: recentFiles.length,
+    sessions: buildSessionsFromTurns(turnLists, cutoffMs),
   };
 }
 
 function detectPlanFromMeta(rawText) {
   const s = String(rawText || '').toLowerCase();
   if (!s.trim()) return null;
-  if (s.includes('20x') || s.includes('ultra') || s.includes('max_20')) return 'max_20x';
-  if (s.includes('5x') || s.includes('max_5') || s.includes('max')) return 'max_5x';
-  if (s.includes('pro')) return 'pro';
+  if (/(?:^|[^a-z0-9])(20x|ultra|max[_-]?20x?)(?:$|[^a-z0-9])/.test(s)) return 'max_20x';
+  if (/(?:^|[^a-z0-9])(5x|max[_-]?5x?)(?:$|[^a-z0-9])/.test(s)) return 'max_5x';
+  // Match standalone "max" / "claude_max" without tripping on unrelated keys like "max_tokens"
+  const withoutMaxFields = s.replace(
+    /(?:^|[^a-z0-9])max[_-]?(?:tokens|output|input|context|length|retries|size|rate|limit)(?:$|[^a-z0-9])/g,
+    ' '
+  );
+  if (/(?:^|[^a-z0-9])(?:claude[_-]?)?max(?:$|[^a-z0-9])/.test(withoutMaxFields)) return 'max_5x';
+  if (/(?:^|[^a-z0-9])(?:claude[_-]?)?pro(?:$|[^a-z0-9])/.test(s)) return 'pro';
   return null;
 }
 
@@ -525,11 +659,15 @@ function createUsageFetchGate(fetchFn, opts = {}) {
     return inFlight;
   }
 
+  function seed(result) {
+    last = { at: now(), result };
+  }
+
   function reset() {
     last = null;
   }
 
-  return { get, reset };
+  return { get, seed, reset };
 }
 
 /**
@@ -574,7 +712,9 @@ module.exports = {
   SEVEN_DAYS_MS,
   mapModelName,
   parseClaudeCodeLogs,
+  dedupeResolvedPaths,
   readClaudeCodeLogsFromRoots,
+  readClaudeCodeLogsFromRootsAsync,
   detectPlanFromMeta,
   readOAuthCredentialsFromFiles,
   parsePercentValue,

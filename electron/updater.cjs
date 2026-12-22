@@ -14,6 +14,7 @@ const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_DELAY_MS = 30 * 1000;
 
 let autoUpdater = null;
+let firstCheckTimer = null;
 let timer = null;
 let onChange = () => {};
 
@@ -77,8 +78,17 @@ function setStatus(status, version) {
   onChange();
 }
 
-function checkNow() {
-  if (!autoUpdater || !state.enabled) return;
+function clearTimers() {
+  if (firstCheckTimer) clearTimeout(firstCheckTimer);
+  firstCheckTimer = null;
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+function checkNow(manual = false) {
+  if (!autoUpdater) return;
+  if (!manual && !state.enabled) return;
+  if (state.status === 'checking' || state.status === 'available') return;
   setStatus('checking');
   autoUpdater.checkForUpdates().catch((err) => {
     console.warn('[updater] check failed:', err && err.message ? err.message : err);
@@ -87,11 +97,13 @@ function checkNow() {
 }
 
 function schedule() {
-  if (timer) clearInterval(timer);
-  timer = null;
+  clearTimers();
   if (!state.enabled || !autoUpdater) return;
-  setTimeout(checkNow, FIRST_CHECK_DELAY_MS);
-  timer = setInterval(checkNow, CHECK_INTERVAL_MS);
+  firstCheckTimer = setTimeout(() => {
+    firstCheckTimer = null;
+    checkNow(false);
+  }, FIRST_CHECK_DELAY_MS);
+  timer = setInterval(() => checkNow(false), CHECK_INTERVAL_MS);
 }
 
 function initAutoUpdater(changeCallback) {
@@ -130,8 +142,13 @@ function setAutoUpdateEnabled(enabled) {
   onChange();
 }
 
+function stopAutoUpdater() {
+  clearTimers();
+}
+
 function quitAndInstall() {
   if (autoUpdater && state.status === 'downloaded') {
+    clearTimers();
     app.isQuiting = true;
     // Install silently, then always start the new version. The default
     // (non-silent) call could leave the app closed after the update.
@@ -159,8 +176,8 @@ function buildUpdateMenuItems() {
             : '';
     items.push({
       label: `Check for Updates${suffix}`,
-      enabled: state.enabled && state.status !== 'checking',
-      click: checkNow,
+      enabled: state.status !== 'checking' && state.status !== 'available',
+      click: () => checkNow(true),
     });
   }
   items.push({
@@ -172,4 +189,4 @@ function buildUpdateMenuItems() {
   return items;
 }
 
-module.exports = { initAutoUpdater, buildUpdateMenuItems };
+module.exports = { initAutoUpdater, buildUpdateMenuItems, stopAutoUpdater };
