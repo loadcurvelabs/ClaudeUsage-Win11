@@ -4,7 +4,7 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.6-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.7-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -132,6 +132,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 | `npm run lint` | Run strict TypeScript type-checking (`tsc --noEmit`) |
 | `npm test` | Run the Vitest unit tests (log parser, usage payload parser, reset timers, alerts, pace forecast, formatters) |
 | `npm run test:sign-in` | Run the app and sign in by email link, code and provider popup against a stand-in for `claude.ai` (needs `npm run build` first) |
+| `npm run test:taskbar` | Run the app and check the taskbar widget stays clear of the notification area as it changes width (needs `npm run build` first) |
 | `npm run clean` | Delete `dist/` and `release/` (works in PowerShell and bash) |
 
 ---
@@ -157,6 +158,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 │   ├── main.cjs            # Electron main process (taskbar widget, tray, flyout, local auth & sync)
 │   ├── usage-core.cjs      # Pure, unit-tested helpers: JSONL log parser, usage payload parser, plan detection
 │   ├── fullscreen.cjs      # Fullscreen app detection on the primary display (Win32 calls via koffi)
+│   ├── tray-bounds.cjs     # Taskbar notification area position, for docking the widget beside it (Win32 calls via koffi)
 │   ├── updater.cjs         # Auto-update via GitHub Releases (installed build only, can be disabled)
 │   ├── preload.cjs         # Secure contextBridge IPC API
 │   └── run-desktop.mjs     # Cross-platform dev/build runner script
@@ -194,6 +196,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 - **Plan quotas are estimates** when running from local logs alone. Connect your Claude account or calibrate manually for exact numbers.
 - **Taskbar widget placement**: Windows 11 no longer lets apps embed in the taskbar, so the widget is a small always-on-top window placed over it, re-raised every `300ms` so clicking the taskbar doesn't cover it. This brings some edge cases:
   - **Primary display only**: The widget and flyout appear on the primary display. Taskbars on other monitors don't get a widget. Display scaling (DPI) is followed, and the widget moves when you change scaling or resolution.
+  - **Next to the tray**: In the **Right** position the widget follows the left edge of the notification area, checking it locally each time it re-raises itself. It can overlap app icons if the taskbar is nearly full.
   - **Bottom taskbar only**: The widget assumes the taskbar is at the bottom of the screen.
   - **Auto-hide taskbar**: The widget stays visible at the bottom of the screen when the taskbar slides away, so it can sit over the bottom of other windows. Turn it off from the tray menu (**Show Taskbar Widget Bar**) if that gets in the way. The tray icon keeps showing your usage.
   - **Left-aligned taskbar icons**: The **Left** position uses the Widgets slot of a centred taskbar. With left-aligned icons it overlaps the Start button, so use **Right** (next to the system tray) instead.
@@ -212,6 +215,9 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.7` — 2026-12-23
+- **Widget stays clear of the tray arrow**: In the **Right** position, the taskbar widget kept a fixed distance from the screen edge, so it could cover the **^** (show hidden icons) arrow and block clicks on it when the tray was wide, for example while the microphone icon was showing. It now follows the tray's real edge and moves as icons appear and disappear. The position is read locally from Windows and adds no Claude requests.
 
 ### `v1.3.6` — 2026-12-22
 - **Paste your email sign-in link**: Links in Claude's sign-in emails open in your default browser, which doesn't sign the app in. The sign-in window now has a box at the top: copy the link from the email without opening it, paste it into the box, and it opens inside the app. Only `https://claude.ai` sign-in links are accepted (including ones wrapped by Outlook Safe Links or email click tracking), and the link is never saved or logged. If you have already opened the link, type the code it shows into the sign-in window instead.
