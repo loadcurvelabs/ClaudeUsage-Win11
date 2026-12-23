@@ -45,6 +45,7 @@ const { mayBeSignedIn, openSignInLink } = require('./sign-in-link.cjs');
 const { trayMenuChanged } = require('./tray-state.cjs');
 const { initAutoUpdater, buildUpdateMenuItems, stopAutoUpdater } = require('./updater.cjs');
 const { createFullscreenDetector } = require('./fullscreen.cjs');
+const { createTrayGapTracker, createTrayRectReader } = require('./tray-bounds.cjs');
 
 function claudeConfigRoots() {
   return dedupeResolvedPaths([
@@ -491,6 +492,12 @@ const FULLSCREEN_CHECK_MS = 1000;
 let fullscreenAppActive = false;
 let isFullscreenAppActive = null;
 
+const WIDGET_WIDTH = 224;
+const WIDGET_HEIGHT = 42;
+const getRightDockX = createTrayGapTracker();
+let readTrayRect = null;
+let widgetDockPosition = null;
+
 let lastTrayState = {
   percent: 0,
   windowLabel: '5h · Max 5x',
@@ -528,26 +535,38 @@ function createDefaultTrayIcon() {
     .resize({ width: 16, height: 16 });
 }
 
-/**
- * Docks the always-visible floating Claude Taskbar Widget directly onto the
- * Windows 11 taskbar strip (bottom-left Widgets slot or bottom-right near tray).
- */
-function positionTaskbarWidget() {
-  if (!widgetWindow || widgetWindow.isDestroyed()) return;
-
-  const display = screen.getPrimaryDisplay();
-  const { bounds, workArea } = display;
-  const winBounds = widgetWindow.getBounds();
+/** Where the widget belongs: the left Widgets slot, or beside the notification area. */
+function getTaskbarWidgetPosition() {
+  const { bounds, workArea } = screen.getPrimaryDisplay();
 
   const taskbarHeight = Math.max(40, bounds.height - workArea.height);
-  const y = bounds.y + bounds.height - Math.round((taskbarHeight + winBounds.height) / 2);
+  const y = bounds.y + bounds.height - Math.round((taskbarHeight + WIDGET_HEIGHT) / 2);
 
-  const x =
-    lastTrayState.widgetPosition === 'right'
-      ? bounds.x + bounds.width - winBounds.width - 196
-      : bounds.x + 12;
+  if (lastTrayState.widgetPosition !== 'right') return { x: bounds.x + 12, y };
 
-  widgetWindow.setPosition(x, y, false);
+  const physicalRect = readTrayRect ? readTrayRect() : null;
+  const trayRect = physicalRect ? screen.screenToDipRect(null, physicalRect) : null;
+  return { x: getRightDockX({ display: bounds, trayRect, widgetWidth: WIDGET_WIDTH }), y };
+}
+
+/** Docks the always-visible widget directly onto the Windows 11 taskbar strip. */
+function positionTaskbarWidget(position = getTaskbarWidgetPosition()) {
+  if (!widgetWindow || widgetWindow.isDestroyed()) return;
+  widgetDockPosition = position;
+  // Sets the size too, so repeated moves can't change it through DPI rounding.
+  widgetWindow.setBounds({ ...position, width: WIDGET_WIDTH, height: WIDGET_HEIGHT }, false);
+}
+
+/** Moves the widget when the taskbar's notification area has changed width. */
+function followTrayArea() {
+  const next = getTaskbarWidgetPosition();
+  if (widgetDockPosition && next.x === widgetDockPosition.x && next.y === widgetDockPosition.y) {
+    return;
+  }
+  positionTaskbarWidget(next);
+  if (flyoutWindow && !flyoutWindow.isDestroyed() && flyoutWindow.isVisible()) {
+    positionFlyoutNearAnchor();
+  }
 }
 
 // Height the flyout's content needs, reported by the renderer. The window is sized
@@ -637,6 +656,7 @@ function keepOnTopTick() {
     fullscreenAppActive = fullscreen;
     applyTaskbarWidgetVisibility();
   } else if (!fullscreenAppActive) {
+    followTrayArea();
     reassertTaskbarWidgetOnTop(false);
   }
   keepOnTopTimer = setTimeout(
@@ -657,9 +677,10 @@ function hardenAppWindow(win) {
 }
 
 function createTaskbarWidgetWindow() {
+  if (readTrayRect === null) readTrayRect = createTrayRectReader();
   widgetWindow = new BrowserWindow({
-    width: 224,
-    height: 42,
+    width: WIDGET_WIDTH,
+    height: WIDGET_HEIGHT,
     show: false,
     frame: false,
     transparent: true,

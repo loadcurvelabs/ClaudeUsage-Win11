@@ -29,6 +29,10 @@ jobs:
         run: npm run test:sign-in
         timeout-minutes: 3
 
+      - name: Keep the taskbar widget clear of the tray
+        run: npm run test:taskbar
+        timeout-minutes: 2
+
       - name: Package Windows installer (unsigned, not published)
         run: npm run desktop:build
         env:
