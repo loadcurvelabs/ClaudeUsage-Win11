@@ -4,7 +4,7 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.7-cc785c)
+![Version](https://img.shields.io/badge/version-1.3.8-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -27,11 +27,17 @@ Grab the latest build from the **[Releases page](https://github.com/loadcurvelab
 
 Releases up to v1.3.2 name these files `Claude-Usage-Widget-Setup-<version>.exe` and `Claude-Usage-Widget-Portable-<version>.exe`.
 
-> **First run**: If Windows SmartScreen says *"Windows protected your PC"*, click **More info**, then **Run anyway**. To avoid prebuilt binaries entirely, build from source (see [Quick Start](#quick-start-build-windows-11-exe)).
+> **First run**: From v1.3.8 the files are signed, and Windows shows the publisher as **Intelliwan Ltd**, the company behind Loadcurve Labs. SmartScreen can still say *"Windows protected your PC"* until enough people have run a new version: check that the publisher is Intelliwan Ltd, then click **More info** and **Run anyway**. To avoid prebuilt binaries entirely, build from source (see [Quick Start](#quick-start-build-windows-11-exe)).
 
 ### Verifying a Download
 
 Every release includes `SHA256SUMS.txt` and a GitHub build provenance attestation, which shows the `.exe` was built from this repository by its [Release workflow](.github/workflows/release.yml).
+
+From v1.3.8 every `.exe` is also signed. In PowerShell, `Status` must be `Valid` and the signer `CN=Intelliwan Ltd`:
+
+```powershell
+Get-AuthenticodeSignature .\Usage-Widget-for-Claude-Setup-<version>.exe | Format-List Status, SignerCertificate
+```
 
 Check the SHA-256 checksum in PowerShell and compare it with the matching line in `SHA256SUMS.txt`:
 
@@ -215,6 +221,9 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.8` — 2026-12-30
+- **Signed files**: The installer, the portable `.exe` and the app itself are now digitally signed by Intelliwan Ltd, the company behind Loadcurve Labs, so Windows shows a verified publisher instead of *Unknown publisher*. After this update, automatic updates are only installed if they carry the same signature. Nothing else in the app changed.
 
 ### `v1.3.7` — 2026-12-23
 - **Widget stays clear of the tray arrow**: In the **Right** position, the taskbar widget kept a fixed distance from the screen edge, so it could cover the **^** (show hidden icons) arrow and block clicks on it when the tray was wide, for example while the microphone icon was showing. It now follows the tray's real edge and moves as icons appear and disappear. The position is read locally from Windows and adds no Claude requests.
