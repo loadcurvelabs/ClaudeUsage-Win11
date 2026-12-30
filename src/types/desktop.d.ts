@@ -15,7 +15,7 @@ export interface TrayUpdatePayload {
   statusLevel: StatusLevel;
   widgetPosition: 'left' | 'right';
   iconDataUrl?: string;
-  /** Claude Code spinner frames for the tray icon, shown while a sync runs. */
+  /** Syncing animation frames for the tray icon, shown while a sync runs. */
   spinnerFrames?: string[];
 }
 

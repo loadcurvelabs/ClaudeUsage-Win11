@@ -906,7 +906,7 @@ function sendToSyncLeader(command, payload) {
 }
 
 // ---------------------------------------------------------------------------
-// Tray icon spinner: cycles the Claude Code glyph frames (rendered by the UI and
+// Tray icon spinner: cycles the usage-bar frames (rendered by the UI and
 // sent with tray updates) while a sync is running, then restores the % badge.
 // ---------------------------------------------------------------------------
 const TRAY_SPINNER_SEQUENCE = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1];

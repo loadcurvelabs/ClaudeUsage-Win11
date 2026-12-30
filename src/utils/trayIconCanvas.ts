@@ -1,5 +1,5 @@
 import { StatusLevel } from '../types/claude';
-import { CLAUDE_CODE_GLYPH_FONT, CLAUDE_CODE_SPINNER_GLYPHS } from '../components/ClaudeMark';
+import { USAGE_MARK_FRAMES } from '../components/UsageMark';
 
 /**
  * Renders a crisp 32x32 HiDPI PNG badge for the Windows 11 System Tray icon
@@ -52,14 +52,20 @@ export function renderTrayIconDataUrl(
   ctx.fillStyle = accent;
   ctx.fillRect(barPad, size - 6, Math.max(2, Math.round((barWidth * clamped) / 100)), 3);
 
-  // Percentage number or syncing glyph
+  // Percentage number, or the two usage bars while syncing
   ctx.fillStyle = isSyncing ? accent : '#F9FAFB';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   if (isSyncing) {
-    ctx.font = `20px ${CLAUDE_CODE_GLYPH_FONT}`;
-    ctx.fillText(CLAUDE_CODE_SPINNER_GLYPHS[spinnerFrame] ?? CLAUDE_CODE_SPINNER_GLYPHS[5], size / 2, 13);
+    const [upper, lower] = USAGE_MARK_FRAMES[spinnerFrame] ?? USAGE_MARK_FRAMES[0];
+    [upper, lower].forEach((fill, row) => {
+      const y = 6 + row * 9;
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(barPad, y, barWidth, 5);
+      ctx.fillStyle = accent;
+      ctx.fillRect(barPad, y, Math.round(barWidth * fill), 5);
+    });
   } else {
     const text = clamped >= 100 ? '99+' : String(clamped);
     ctx.font =
@@ -72,10 +78,10 @@ export function renderTrayIconDataUrl(
   return canvas.toDataURL('image/png');
 }
 
-/** The six Claude Code spinner frames as tray icons, in glyph order. */
+/** The frames of the syncing animation as tray icons, in order. */
 export function renderTraySpinnerFrames(percent: number, statusLevel: StatusLevel): string[] {
   const frames: string[] = [];
-  for (let i = 0; i < CLAUDE_CODE_SPINNER_GLYPHS.length; i++) {
+  for (let i = 0; i < USAGE_MARK_FRAMES.length; i++) {
     const url = renderTrayIconDataUrl(percent, statusLevel, i);
     if (url) frames.push(url);
   }

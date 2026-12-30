@@ -49,7 +49,7 @@ import {
   UsageCalibration,
   UsageSession,
 } from '../types/claude';
-import { ClaudeMark } from './ClaudeMark';
+import { UsageMark } from './UsageMark';
 import { PublisherCredit } from './PublisherLink';
 import { ExtraLimitRows } from './UsageExtras';
 import { UsageHistoryChart } from './UsageHistoryChart';
@@ -319,7 +319,7 @@ export const UsageLoggerWindow: React.FC<UsageLoggerWindowProps> = ({
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span style={{ color: 'var(--cw-accent-soft)' }}>
-            <ClaudeMark className="h-4 w-4 shrink-0" />
+            <UsageMark className="h-4 w-4 shrink-0" />
           </span>
           <span
             className="truncate text-[13px] font-medium text-[var(--cw-text)]"

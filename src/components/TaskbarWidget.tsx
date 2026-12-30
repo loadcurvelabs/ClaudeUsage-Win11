@@ -2,7 +2,7 @@ import React from 'react';
 import { AlertCircle, AlertTriangle } from 'lucide-react';
 import { formatPercent, formatTokens } from '../data/plans';
 import { DerivedUsageMetrics } from '../types/claude';
-import { ClaudeCodeSpinner } from './ClaudeMark';
+import { UsageSpinner } from './UsageMark';
 
 interface TaskbarWidgetProps {
   metrics: DerivedUsageMetrics;
@@ -62,12 +62,12 @@ export const TaskbarWidget: React.FC<TaskbarWidgetProps> = ({
             : 'text-[var(--cw-text)] hover:bg-[var(--cw-hover-bg)] active:bg-[var(--cw-hover-strong)]'
       }`}
     >
-      {/* Left emblem: Claude Code CLI stepped spark indicator on data refresh */}
+      {/* Left emblem: the app's mark, animated on data refresh */}
       <div
         className="relative flex h-6 w-6 shrink-0 items-center justify-center"
         style={{ color: iconColor }}
       >
-        <ClaudeCodeSpinner
+        <UsageSpinner
           active={isSyncing}
           pulseKey={refreshPulseKey}
           className="h-[19px] w-[19px]"
