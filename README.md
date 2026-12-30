@@ -104,7 +104,7 @@ gh attestation verify .\Usage-Widget-for-Claude-Setup-<version>.exe --repo loadc
 ## Prerequisites
 
 - **Windows 11** (x64)
-- **Node.js 20+ (LTS)** — [Download from nodejs.org](https://nodejs.org/)
+- **Node.js 22+ (LTS)** — [Download from nodejs.org](https://nodejs.org/)
 
 ---
 
@@ -226,6 +226,7 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 
 ### `v1.3.9` — 2026-12-30
 - **New symbol**: The taskbar widget, flyout, tray icon and Usage Logger show two usage bars, matching the app icon. The bars fill while the app syncs.
+- **Updated components**: The bundled and build-time open-source components are at their latest fixed versions.
 
 ### `v1.3.8` — 2026-12-30
 - **Signed files**: The installer, the portable `.exe` and the app itself are now digitally signed by Intelliwan Ltd, the company behind Loadcurve Labs, so Windows shows a verified publisher instead of *Unknown publisher*. After this update, automatic updates are only installed if they carry the same signature. Nothing else in the app changed.

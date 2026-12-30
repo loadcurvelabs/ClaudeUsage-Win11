@@ -3,7 +3,7 @@
 This project includes a native **Electron** wrapper (`electron/main.cjs` + `electron-builder.yml`) so you can package the Claude Usage widget into a real Windows 11 System Tray app (`.exe`) with a frameless Fluent flyout tile and Usage Logger window.
 
 ## Prerequisites (Windows 11)
-1. Install **Node.js 20+ (LTS)** from [nodejs.org](https://nodejs.org/).
+1. Install **Node.js 22+ (LTS)** from [nodejs.org](https://nodejs.org/).
 2. Download or clone this project folder onto your Windows 11 PC.
 
 ## Build Your Windows `.exe` (PowerShell)
