@@ -8,7 +8,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { DerivedUsageMetrics, PlanId } from '../types/claude';
-import { ClaudeMark } from './ClaudeMark';
+import { UsageMark } from './UsageMark';
 import { TaskbarWidget } from './TaskbarWidget';
 
 interface WindowsTaskbarProps {
@@ -129,7 +129,7 @@ export const WindowsTaskbar: React.FC<WindowsTaskbarProps> = ({
             isLoggerOpen ? 'bg-[var(--cw-active-bg)]' : 'hover:bg-[var(--cw-hover-bg)]'
           }`}
         >
-          <ClaudeMark className="h-5 w-5" />
+          <UsageMark className="h-5 w-5" />
           <span
             aria-hidden="true"
             className={`absolute bottom-[2px] left-1/2 h-[2.5px] -translate-x-1/2 rounded-full transition-all duration-150 ${

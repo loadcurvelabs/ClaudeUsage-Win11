@@ -42,7 +42,7 @@ import {
   ThemeId,
   UsageCalibration,
 } from '../types/claude';
-import { ClaudeCodeSpinner } from './ClaudeMark';
+import { UsageSpinner } from './UsageMark';
 import { ExtraLimitRows, PaceMarker, PaceText } from './UsageExtras';
 import { PublisherCredit } from './PublisherLink';
 import { formatAgo, type AccountSyncStatus } from '../lib/accountStatus';
@@ -317,7 +317,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
                 color: 'var(--cw-accent-soft)',
               }}
             >
-              <ClaudeCodeSpinner active={isSyncing} className="h-[18px] w-[18px]" />
+              <UsageSpinner active={isSyncing} className="h-[18px] w-[18px]" />
             </div>
             <div className="min-w-0">
               <h2
@@ -1280,7 +1280,7 @@ export const UsageFlyoutTile: React.FC<UsageFlyoutTileProps> = ({
               style={{ color: 'var(--cw-accent-soft)' }}
               role="status"
             >
-              <ClaudeCodeSpinner active className="h-[13px] w-[13px]" />
+              <UsageSpinner active className="h-[13px] w-[13px]" />
               Syncing…
             </span>
           ) : (

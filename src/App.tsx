@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Layers, ShieldCheck, SlidersHorizontal } from 'lucide-react';
-import { ClaudeMark } from './components/ClaudeMark';
+import { UsageMark } from './components/UsageMark';
 import { TaskbarWidget } from './components/TaskbarWidget';
 import { UsageFlyoutTile } from './components/UsageFlyoutTile';
 import { UsageLoggerWindow } from './components/UsageLoggerWindow';
@@ -326,7 +326,7 @@ export default function App() {
                 color: 'var(--cw-accent-soft)',
               }}
             >
-              <ClaudeMark className="h-6 w-6" />
+              <UsageMark className="h-6 w-6" />
             </div>
             <span
               className="text-[11.5px] font-medium leading-tight"

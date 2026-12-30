@@ -4,7 +4,9 @@ A Windows 11-styled taskbar widget, system tray utility, and Fluent flyout tile 
 
 Made by [Loadcurve Labs](https://loadcurvelabs.com).
 
-![Version](https://img.shields.io/badge/version-1.3.8-cc785c)
+**An independent app, not affiliated with or endorsed by Anthropic.** Claude is a trademark of Anthropic, PBC. You choose whether to connect your own Claude account, and your login stays on your PC.
+
+![Version](https://img.shields.io/badge/version-1.3.9-cc785c)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20(x64)-0078D4)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local%20%7C%20zero%20tracking-22c55e)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Electron-181a20)
@@ -94,7 +96,7 @@ gh attestation verify .\Usage-Widget-for-Claude-Setup-<version>.exe --repo loadc
 - **Every Limit Claude Reports**: Per-model weekly limits (for example Opus or Sonnet) and **Extra Usage** spend against your monthly cap appear in the flyout and Usage Logger when your account reports them. They come from the same usage request, so no extra calls are made.
 - **Token & Prompt-Cache Telemetry**: Tracks Input, Output, Total, Cache Read, Cache Write, and Cache Hit Rate (`%`) with estimated plan quota savings across Claude Fable, Opus, Sonnet and Haiku. **By Model** lists each version you used on its own row (for example **Opus 5.6** and **Opus 5.5**), read from your Claude Code logs.
 - **Fits Without Scrolling & Mini View**: The flyout window sizes itself to its content, growing when per-model or Extra Usage rows appear, so there's no scrollbar unless the screen is too short. The arrows button in the flyout header switches to a mini view with just your limits, pace, resets, most used model over the last 7 days and sync status. The choice is remembered.
-- **Claude Code Spinner & 4 Themes**: The taskbar widget, flyout and tray icon show Claude Code's working spinner (`· ✢ ✳ ✶ ✻ ✽`) while syncing, plus 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
+- **Live Sync Animation & 4 Themes**: The usage bars in the taskbar widget, flyout and tray icon fill while syncing, plus 4 switchable CSS themes (**Obsidian Acrylic**, **Claude Terminal**, **Arctic Slate**, and **Warm Daylight**).
 - **Local Timezone Native**: All reset timers, daily 7-day trend buckets, and session timestamps render in your Windows OS local timezone.
 
 ---
@@ -170,7 +172,7 @@ When finished, open the **`release/`** folder. `<version>` is the `version` in `
 │   └── run-desktop.mjs     # Cross-platform dev/build runner script
 ├── src/
 │   ├── components/
-│   │   ├── ClaudeMark.tsx          # Claude brand mark + stepped Claude Code CLI spinner
+│   │   ├── UsageMark.tsx           # The app's own mark (two usage bars) and its syncing animation
 │   │   ├── TaskbarWidget.tsx       # Compact taskbar pill (% + 5h/daily token readout)
 │   │   ├── UsageExtras.tsx         # Pace marker, time-to-limit text, per-model and Extra Usage rows
 │   │   ├── UsageFlyoutTile.tsx     # Fluent acrylic flyout tile (quotas, cache telemetry, themes, auth)
@@ -221,6 +223,9 @@ Usage Widget for Claude is an independent project and is not affiliated with or 
 ---
 
 ## Revision History
+
+### `v1.3.9` — 2026-12-30
+- **New symbol**: The taskbar widget, flyout, tray icon and Usage Logger show two usage bars, matching the app icon. The bars fill while the app syncs.
 
 ### `v1.3.8` — 2026-12-30
 - **Signed files**: The installer, the portable `.exe` and the app itself are now digitally signed by Intelliwan Ltd, the company behind Loadcurve Labs, so Windows shows a verified publisher instead of *Unknown publisher*. After this update, automatic updates are only installed if they carry the same signature. Nothing else in the app changed.
